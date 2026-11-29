@@ -4,12 +4,15 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { orderItems, orders, siteSettings } from "@/db/schema";
-import { autoBookOnConfirm, bookOrderWithTcs, saveManualTracking, syncCourierStatuses } from "@/lib/courier";
-import { moveOrder } from "@/lib/order-actions";
+import { resolveOrder, type Catalog } from "@/lib/admin-order-placement";
+import { autoBookOnConfirm, bookOrderWithTcs, isBookingUncertain, releaseUnconfirmedBooking, saveManualTracking, syncCourierStatuses } from "@/lib/courier";
+import { cancelOrder, moveOrder } from "@/lib/order-actions";
 
 let failures = 0;
 const check = (name: string, ok: boolean, detail?: unknown) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}`); if (!ok) { failures++; if (detail !== undefined) console.log(JSON.stringify(detail)); } };
-const bookings = async () => ((await (await fetch(`${process.env.TCS_BASE_URL}/__state`)).json()) as { bookings: Array<{ referenceno: string }> }).bookings;
+const bookings = async () => ((await (await fetch(`${process.env.TCS_BASE_URL}/__state`)).json()) as { bookings: Array<{ referenceno: string; cancelled: boolean }> }).bookings;
+const parcels = async (ref: string) => (await bookings()).filter((b) => b.referenceno === ref);
+const nextCreate = (plan: { mode: string; ms?: number }) => fetch(`${process.env.TCS_BASE_URL}/__next`, { method: "POST", body: JSON.stringify(plan) });
 
 async function makeOrder(number: string, extra: Partial<typeof orders.$inferInsert> = {}) {
   const [row] = await db.insert(orders).values({
@@ -65,6 +68,62 @@ async function main() {
 
   const summary = await syncCourierStatuses({ force: true });
   check("the tracking check skips overseas parcels", (await read(abroad)).courierSyncedAt === null, summary);
+
+  // TCS makes the parcel but the answer is lost: nothing may ask again until the owner has looked.
+  await nextCreate({ mode: "lost" });
+  const lost = await makeOrder("T-LOST");
+  const lostMove = await moveOrder(lost, "confirmed", "tester@example.com");
+  const lostRow = await read(lost);
+  check("lost answer: the booking is kept as unconfirmed and the owner is told to check Envio", lostMove.ok && lostMove.courierNotice?.tone === "bad" && /Envio/.test(lostMove.courierNotice.text) && isBookingUncertain(lostRow), { lostMove, status: lostRow.courierStatus });
+  const retry = await bookOrderWithTcs(lost, "tester@example.com");
+  await autoBookOnConfirm(lost, "tester@example.com");
+  await db.update(orders).set({ courierBookedAt: new Date(Date.now() - 60 * 60 * 1000), courierStatus: null }).where(eq(orders.id, lost));
+  const staleRetry = await bookOrderWithTcs(lost, "tester@example.com");
+  check("lost answer: no retry, automatic try or old claim makes a second parcel", !retry.ok && !staleRetry.ok && (await parcels("T-LOST")).length === 1, await parcels("T-LOST"));
+  const freed = await releaseUnconfirmedBooking(lost, "tester@example.com");
+  const rebooked = await bookOrderWithTcs(lost, "tester@example.com");
+  check("after the owner says TCS has no parcel, it can be booked again", freed.ok && rebooked.ok, { freed, rebooked });
+
+  await nextCreate({ mode: "lost" });
+  const found = await makeOrder("T-FOUND", { orderStatus: "confirmed" });
+  await bookOrderWithTcs(found, "tester@example.com");
+  const typed = await saveManualTracking(found, "779412399999", "tester@example.com");
+  check("the number found in Envio can be typed in on an unconfirmed booking", typed.ok && (await read(found)).courierTrackingNumber === "779412399999", typed);
+
+  await nextCreate({ mode: "refuse" });
+  const refused = await makeOrder("T-REFUSE", { orderStatus: "confirmed" });
+  const no = await bookOrderWithTcs(refused, "tester@example.com");
+  check("a clear refusal frees the order for another try", !no.ok && !(await read(refused)).courierTrackingNumber && (await bookOrderWithTcs(refused, "tester@example.com")).ok, no);
+
+  // cancelled while TCS is still answering
+  await nextCreate({ mode: "slow", ms: 2500 });
+  const raced = await makeOrder("T-RACE", { orderStatus: "confirmed" });
+  const booking = bookOrderWithTcs(raced, "tester@example.com");
+  for (let i = 0; i < 200 && (await parcels("T-RACE")).length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+  const tooSoon = await saveManualTracking(raced, "779412388888", "tester@example.com");
+  const releaseTooSoon = await releaseUnconfirmedBooking(raced, "tester@example.com");
+  check("while a booking is running, nothing can overwrite or release it", !tooSoon.ok && !releaseTooSoon.ok, { tooSoon, releaseTooSoon });
+  const cancelled = await cancelOrder(raced, { kind: "admin", email: "tester@example.com" }, "customer_asked");
+  const late = await booking;
+  const racedRow = await read(raced);
+  const racedParcels = await parcels("T-RACE");
+  check("cancelled during booking: the late parcel is cancelled at TCS and no number is left on the order", cancelled.ok && /cancelled automatically/.test((cancelled.ok && cancelled.courierWarning) || "") && !late.ok && racedRow.orderStatus === "cancelled" && !racedRow.courierTrackingNumber && racedParcels.length === 1 && racedParcels[0].cancelled, { cancelled, late, racedParcels, t: racedRow.courierTrackingNumber });
+  const afterCancel = await bookOrderWithTcs(raced, "tester@example.com");
+  check("a cancelled order cannot be booked", !afterCancel.ok && (await parcels("T-RACE")).length === 1, afterCancel);
+
+  // tracking numbers and overseas orders without a delivery area
+  const longAbroad = await makeOrder("T-LONG", { orderStatus: "confirmed", isInternational: true });
+  const longHome = await makeOrder("T-LONGPK", { orderStatus: "confirmed" });
+  const longNumber = "9400111899223197428490123456";
+  const longOk = await saveManualTracking(longAbroad, longNumber, "t@example.com", "USPS");
+  const longNo = await saveManualTracking(longHome, longNumber, "t@example.com");
+  check("a long courier number is accepted overseas and refused for a Pakistan order", longOk.ok && !longNo.ok, { longOk, longNo });
+  const variant = { variantId: "00000000-0000-4000-8000-000000000001", productId: "p", productName: "Kurta", productSlug: "k", productStatus: "published", variantName: "M", sku: "K-M", price: 5000, variantStatus: "active", stockQuantity: 5, reservedQuantity: 0 };
+  const noZones: Catalog = { zones: [], freeDeliveryThreshold: 0, deliveryMode: "zones", flatDeliveryCharge: 0, variantsBySku: new Map(), variantsById: new Map([[variant.variantId, variant]]) };
+  const draft = { customerName: "Buyer", customerPhone: "+971501234567", city: "Dubai", province: "UAE", address: "Street 1, UAE", paymentMethod: "bank_deposit", items: [{ variantId: variant.variantId, quantity: 1 }] };
+  const abroadPlan = resolveOrder({ ...draft, international: true, deliveryCharge: 3000 }, noZones);
+  const homePlan = resolveOrder(draft, noZones);
+  check("overseas order needs no delivery area and promises no date; a Pakistan order still needs one", abroadPlan.ok && abroadPlan.plan.zone === null && abroadPlan.plan.estimatedDeliveryDate === null && abroadPlan.plan.total === 8000 && !homePlan.ok, { abroadPlan, homePlan });
 
   console.log(failures ? `${failures} failed` : "all passed");
   process.exit(failures ? 1 : 0);

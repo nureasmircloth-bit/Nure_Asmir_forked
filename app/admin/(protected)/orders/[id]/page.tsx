@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { orderItems, orderStatusHistory, orders, paymentProofs, productImages, refundRequests } from "@/db/schema";
 import { mediaUrl } from "@/lib/media-url";
 import { cancelBlockReason, cancelReasonLabel, customerFacingCourierStatus, STATUS_INFO } from "@/lib/order-rules";
-import { codAmountFor, defaultWeightKg } from "@/lib/courier";
+import { codAmountFor, defaultWeightKg, isBookingUncertain } from "@/lib/courier";
 import { isTcsConfigured } from "@/lib/tcs";
 import { toWhatsAppPhone } from "@/lib/whatsapp";
 import { ApiButton } from "../../../_ui/client";
@@ -80,6 +80,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           ? order.isInternational
             ? { title: "Waiting for the courier to take it", text: "When the courier has the parcel, press the button. Overseas parcels are updated by hand.", button: <ApiButton url={`/api/admin/orders/${id}/status`} body={{ toStatus: "shipped" }} label="The courier has it" busyLabel="Saving…" variant="primary" size="lg" icon="truck" success="Marked as with the courier." /> }
             : { title: "Waiting for TCS to collect it", text: "When the TCS rider takes the parcel, press the button. (If TCS is connected this happens by itself within a few minutes.) After that the order can no longer be cancelled.", button: <ApiButton url={`/api/admin/orders/${id}/status`} body={{ toStatus: "shipped" }} label="TCS has collected it" busyLabel="Saving…" variant="primary" size="lg" icon="truck" success="Marked as with TCS." confirm={{ title: "Has TCS taken the parcel?", body: "Once TCS has it, this order can no longer be cancelled.", confirmLabel: "Yes, TCS has it" }} /> }
+          : isBookingUncertain(order)
+            ? { title: "Check this booking in TCS Envio", text: `TCS did not clearly say whether it made the parcel. Search Envio for ${order.orderNumber}. If it is there, add its tracking number. If it is not, press “TCS has no parcel”, then book again.`, button: <ApiButton url={`/api/admin/orders/${id}/courier`} body={{ action: "not_booked" }} label="TCS has no parcel" busyLabel="Saving…" variant="primary" size="lg" icon="refund" success="You can book it again now." confirm={{ title: "Did you check Envio?", body: "Press yes only if Envio shows no parcel for this order. Otherwise a second parcel could be booked.", confirmLabel: "Yes, there is no parcel" }} /> }
           : order.isInternational
             ? { title: "Overseas order: ship it yourself", text: "This parcel is never booked through TCS automatically. Send it with the courier you choose, then add the courier name and tracking number.", button: null }
             : { title: "Pack it and send it with TCS", text: "Pack the parcel, then book it with TCS to get a tracking number.", button: <BookTcsButton orderId={id} connected={connected} defaults={{ phone: order.customerPhone, city: order.city, address: order.address, cod: codAmountFor(order), pieces, weight: defaultWeightKg(pieces) }} /> };

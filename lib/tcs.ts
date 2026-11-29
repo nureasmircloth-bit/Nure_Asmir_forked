@@ -24,7 +24,8 @@ export function isTcsConfigured(): boolean {
 }
 
 export class TcsError extends Error {
-  constructor(message: string, readonly status?: number) {
+  /** `uncertain`: TCS was asked to create a parcel and gave no clear answer, so a parcel may exist. */
+  constructor(message: string, readonly status?: number, readonly uncertain = false) {
     super(message);
     this.name = "TcsError";
   }
@@ -245,10 +246,24 @@ export async function bookTcsParcel(input: TcsBookingInput): Promise<{ consignme
     },
   };
 
-  const response = await authed("/ecom/api/booking/create", { method: "POST", body });
+  // Logging in first: a failure up to here certainly created nothing.
+  await accessToken();
+  let response: Response;
+  try {
+    response = await authed("/ecom/api/booking/create", { method: "POST", body });
+  } catch (error) {
+    const status = error instanceof TcsError ? error.status : undefined;
+    if (status === 401 || status === 403) throw error; // the sign-in was refused: nothing was created
+    throw new TcsError(error instanceof Error ? error.message : "Could not reach TCS.", status, true);
+  }
   const data = (await response.json().catch(() => null)) as { consignmentNo?: string | number; response?: string; message?: string; status?: boolean | string; code?: string | number } | null;
   const ok = response.ok && data && (data.status === true || String(data.status) === "true") && data.consignmentNo;
-  if (!ok) throw new TcsError(data?.message || (data?.response && data.response !== "SUCCESS" ? data.response : "") || `TCS could not book this parcel (HTTP ${response.status}).`, response.status);
+  if (!ok) {
+    // Only a clear "no" from TCS means no parcel: a refusal status, or an answer that says it failed. A server error, a timeout status,
+    // an unreadable reply or a "success" without a number leaves it unknown.
+    const refused = (response.status >= 400 && response.status < 500 && response.status !== 408) || (response.ok && data != null && (String(data.status) === "false" || /fail/i.test(`${data.response ?? ""} ${data.message ?? ""}`)));
+    throw new TcsError(data?.message || (data?.response && data.response !== "SUCCESS" ? data.response : "") || `TCS could not book this parcel (HTTP ${response.status}).`, response.status, !refused);
+  }
   return { consignmentNo: String(data.consignmentNo) };
 }
 

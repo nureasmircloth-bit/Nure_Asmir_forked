@@ -23,6 +23,7 @@ export async function POST(request: Request) {
   const result = await placeAdminOrder(body.order, admin.email, key);
   if (!result.ok) return Response.json({ errors: result.errors }, { status: 422 });
   // Only the single "new order" form asks for automatic booking; a spreadsheet import of many orders never books parcels by itself.
-  const courierNotice = body.autoBook === true && !result.order.duplicate ? await autoBookOnConfirm(result.order.orderId, admin.email) : null;
+  // A retry of the same order (the first answer was lost) asks again too: the helper never books an order that already has, or is getting, a parcel.
+  const courierNotice = body.autoBook === true ? await autoBookOnConfirm(result.order.orderId, admin.email) : null;
   return Response.json({ order: result.order, courierNotice }, { status: result.order.duplicate ? 200 : 201 });
 }

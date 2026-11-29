@@ -6,6 +6,7 @@
 //   POST /ecom/api/booking/cancel                              – cancels (fails with FAILURE once picked up)
 //   POST /ecom/api/booking/reverse                             – books a reverse pickup
 //   GET  /tracking/api/Tracking/GetDynamicTrackDetail?consignee=CN  – latest scripted status (or FAIL when none yet)
+//   POST /__next {mode, ms}                                     – the NEXT create: "lost" (parcel made, then HTTP 500), "refuse" (400), "slow" (answers after ms)
 //   GET  /__state                                               – everything received
 //   POST /__status {cn, status}                                 – script the tracking status for a CN
 //   DELETE /__state                                             – reset
@@ -17,6 +18,7 @@ let bookings = new Map();
 let statuses = new Map();
 let counter = 770000000000;
 let log = [];
+let nextCreate = null;
 
 const readBody = (req) =>
   new Promise((resolve) => {
@@ -45,6 +47,10 @@ http
       }
       return send(res, 200, { bookings: [...bookings.values()], log });
     }
+    if (url.pathname === "/__next" && req.method === "POST") {
+      nextCreate = body;
+      return send(res, 200, { ok: true });
+    }
     if (url.pathname === "/__status" && req.method === "POST") {
       statuses.set(body.cn, body.status);
       return send(res, 200, { ok: true });
@@ -66,8 +72,13 @@ http
       if (!/^03\d{9}$/.test(cons.mobile ?? "")) return send(res, 400, { response: "FAILURE", message: "Consignee mobile is invalid", status: false, code: "400" });
       if (!(ship.weightinkg >= 0.5)) return send(res, 400, { response: "FAILURE", message: "weightinkg must be at least 0.5", status: false, code: "400" });
       if (!ship.costcentercode || !body.shipperinfo?.tcsaccount) return send(res, 400, { response: "FAILURE", message: "account or cost centre missing", status: false, code: "400" });
+      const plan = nextCreate;
+      nextCreate = null;
+      if (plan?.mode === "refuse") return send(res, 400, { response: "FAILURE", message: "City not served", status: false, code: "400" });
       const cn = String(counter++);
       bookings.set(cn, { cn, referenceno: ship.referenceno, codamount: ship.codamount, pieces: ship.pieces, cityname: cons.cityname, mobile: cons.mobile, firstname: cons.firstname, middlename: cons.middlename, address1: cons.address1, cancelled: false });
+      if (plan?.mode === "lost") return send(res, 500, { message: "Internal Server Error" });
+      if (plan?.mode === "slow") await new Promise((resolve) => setTimeout(resolve, plan.ms ?? 1000));
       return send(res, 200, { response: "SUCCESS", consignmentNo: cn, code: "200", status: true });
     }
     if (url.pathname === "/ecom/api/booking/cancel") {

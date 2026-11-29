@@ -16,7 +16,8 @@ export async function POST(request: Request) {
   if (!parsed.success) return Response.json({ error: "Please tick some orders first." }, { status: 400 });
   const { ids, action } = parsed.data;
 
-  const results: Array<{ id: string; ok: boolean; message: string }> = [];
+  // `attention`: the step itself worked but something still needs the owner (the order was confirmed, the automatic booking was not made).
+  const results: Array<{ id: string; ok: boolean; message: string; attention?: boolean }> = [];
   for (const id of ids) {
     if (action === "book_tcs") {
       const result = await bookOrderWithTcs(id, admin.email);
@@ -24,8 +25,9 @@ export async function POST(request: Request) {
     } else {
       const to = action === "confirm" ? "confirmed" : action === "packed" ? "packed" : "shipped";
       const result = await moveOrder(id, to, admin.email);
-      results.push({ id, ok: result.ok, message: result.ok ? (result.courierNotice?.text ?? "Done") : result.error });
+      results.push({ id, ok: result.ok, message: result.ok ? (result.courierNotice?.text ?? "Done") : result.error, attention: result.ok && result.courierNotice?.tone === "bad" });
     }
   }
-  return Response.json({ results, done: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length });
+  const needsAttention = (r: (typeof results)[number]) => !r.ok || Boolean(r.attention);
+  return Response.json({ results, done: results.filter((r) => !needsAttention(r)).length, failed: results.filter(needsAttention).length });
 }

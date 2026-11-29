@@ -34,7 +34,7 @@ export function OrdersTable({ rows, tab }: { rows: Row[]; tab: string }) {
   const toast = useToast();
   const bulk = useLockedAction();
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [report, setReport] = useState<{ title: string; lines: Array<{ order: string; ok: boolean; message: string }> } | null>(null);
+  const [report, setReport] = useState<{ title: string; lines: Array<{ order: string; ok: boolean; message: string }> } | null>(null); // ok = nothing left to do for that order
 
   const allPicked = rows.length > 0 && picked.size === rows.length;
   const pickedRows = useMemo(() => rows.filter((row) => picked.has(row.id)), [rows, picked]);
@@ -48,13 +48,13 @@ export function OrdersTable({ rows, tab }: { rows: Row[]; tab: string }) {
 
   async function runBulk(action: "confirm" | "packed" | "book_tcs" | "tcs_collected", title: string) {
     await bulk.run(async () => {
-      const result = await callApi<{ results: Array<{ id: string; ok: boolean; message: string }>; done: number; failed: number }>("/api/admin/orders/bulk", "POST", { ids: [...picked], action });
+      const result = await callApi<{ results: Array<{ id: string; ok: boolean; message: string; attention?: boolean }>; done: number; failed: number }>("/api/admin/orders/bulk", "POST", { ids: [...picked], action });
       if (!result.ok) {
         toast(result.error, "bad");
         return;
       }
       const names = new Map(rows.map((row) => [row.id, row.orderNumber]));
-      setReport({ title, lines: result.data.results.map((line) => ({ order: names.get(line.id) ?? line.id, ok: line.ok, message: line.message })) });
+      setReport({ title, lines: result.data.results.map((line) => ({ order: names.get(line.id) ?? line.id, ok: line.ok && !line.attention, message: line.message })) });
       setPicked(new Set());
       router.refresh();
     });

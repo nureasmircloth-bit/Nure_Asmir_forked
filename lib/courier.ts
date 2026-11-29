@@ -26,7 +26,15 @@ type OrderRow = typeof orders.$inferSelect;
 
 export const BOOKABLE_STATUSES = ["confirmed", "processing", "packed"];
 const PENDING = "PENDING";
+/** Courier status of a claim whose outcome is unknown: TCS may or may not have made the parcel. */
+export const UNCONFIRMED = "UNCONFIRMED";
 const STALE_CLAIM_MS = 2 * 60 * 1000;
+const CHECK_ENVIO = "TCS gave no clear answer, so a parcel may or may not exist. Look in the TCS Envio portal for this order number: if the parcel is there, add its tracking number here; if not, press “TCS has no parcel”.";
+
+/** True when the order is stuck between "asked TCS" and "know the answer": marked so, or claimed so long ago that the request cannot still be running. */
+export function isBookingUncertain(order: { courierTrackingNumber: string | null; courierStatus: string | null; courierBookedAt: Date | null }): boolean {
+  return order.courierTrackingNumber === PENDING && (order.courierStatus === UNCONFIRMED || !order.courierBookedAt || order.courierBookedAt.getTime() < Date.now() - STALE_CLAIM_MS);
+}
 const SYNC_MIN_INTERVAL_MS = 10 * 60 * 1000;
 const SYNC_BATCH = 30;
 
@@ -87,6 +95,7 @@ export async function bookOrderWithTcs(orderId: string, actorEmail: string, over
     return fail("not_bookable", `A "${order.orderStatus.replaceAll("_", " ")}" order can't be booked with TCS. Confirm it first.`);
   }
   if (order.courierTrackingNumber && order.courierTrackingNumber !== PENDING) return fail("conflict", "This order already has a TCS tracking number.");
+  if (isBookingUncertain(order)) return fail("conflict", CHECK_ENVIO);
   if (order.isInternational) return fail("not_bookable", "This order goes outside Pakistan: ship it yourself, then add the courier name and tracking number by hand.");
 
   const phone = toPkMobile(overrides.customerPhone || order.customerPhone);
@@ -105,12 +114,8 @@ export async function bookOrderWithTcs(orderId: string, actorEmail: string, over
   const claimed = await db
     .update(orders)
     .set({ courierTrackingNumber: PENDING, courierBookedAt: now })
-    .where(
-      and(
-        eq(orders.id, orderId),
-        or(isNull(orders.courierTrackingNumber), and(eq(orders.courierTrackingNumber, PENDING), lt(orders.courierBookedAt, new Date(now.getTime() - STALE_CLAIM_MS)))),
-      ),
-    )
+    // still bookable at the moment of claiming (it may have been cancelled since it was read), and nobody else's claim is ever taken over
+    .where(and(eq(orders.id, orderId), inArray(orders.orderStatus, BOOKABLE_STATUSES), isNull(orders.courierTrackingNumber)))
     .returning({ id: orders.id });
   if (claimed.length === 0) return fail("conflict", "This order is already being booked, or already booked.");
 
@@ -128,14 +133,24 @@ export async function bookOrderWithTcs(orderId: string, actorEmail: string, over
       items: lines.map((line) => ({ productName: line.productName, variantName: line.variantName, quantity: line.quantity, unitPrice: line.unitPrice })),
     }));
   } catch (error) {
+    // An error that is not a clear answer from TCS (including an unexpected one) keeps the claim: asking again could make a second parcel.
+    if (!(error instanceof TcsError) || error.uncertain) {
+      console.error("TCS booking outcome unknown", order.orderNumber, error);
+      await db.update(orders).set({ courierStatus: UNCONFIRMED, courierAutoError: CHECK_ENVIO }).where(and(eq(orders.id, orderId), eq(orders.courierTrackingNumber, PENDING)));
+      await db.insert(orderStatusHistory).values({ orderId, fromStatus: order.orderStatus, toStatus: order.orderStatus, note: "TCS booking sent but not confirmed: check Envio", actorEmail });
+      return fail("conflict", CHECK_ENVIO);
+    }
+    // Only our own claim is cleared.
     await db.update(orders).set({ courierTrackingNumber: null, courierBookedAt: null }).where(and(eq(orders.id, orderId), eq(orders.courierTrackingNumber, PENDING)));
     return tcsFailure(error);
   }
 
-  await db
+  const [kept] = await db
     .update(orders)
     .set({ courierName: "TCS", courierTrackingNumber: trackingNumber, courierBookedAt: new Date(), courierStatus: "Booked", courierSyncedAt: new Date(), courierAutoError: null })
-    .where(eq(orders.id, orderId));
+    .where(and(eq(orders.id, orderId), eq(orders.courierTrackingNumber, PENDING), inArray(orders.orderStatus, BOOKABLE_STATUSES)))
+    .returning({ id: orders.id });
+  if (!kept) return withdrawLateBooking(orderId, trackingNumber, actorEmail);
   // The parcel is booked the moment the tracking number is saved: tell the customer and the owner right away, so a later failure while
   // writing the history can not leave an already-booked order unannounced.
   announceOrderEvent(orderId, "booked", "admin", trackingNumber);
@@ -150,19 +165,53 @@ export async function bookOrderWithTcs(orderId: string, actorEmail: string, over
   return { ok: true, trackingNumber };
 }
 
+/** TCS made the parcel but the order changed while we waited (usually cancelled): take the parcel back. If TCS does not confirm that,
+ * the number is kept on the order with a plain warning, so it is never lost. */
+async function withdrawLateBooking(orderId: string, trackingNumber: string, actorEmail: string): Promise<BookResult> {
+  let cancelled = false;
+  try {
+    await cancelTcsParcel(trackingNumber);
+    cancelled = true;
+  } catch (error) {
+    console.error("could not cancel a parcel booked for an order that changed", orderId, trackingNumber, error);
+  }
+  const warning = cancelled ? `The order changed while TCS was booking it, so parcel ${trackingNumber} was cancelled at TCS.` : `The order changed while TCS was booking it. TCS did NOT confirm cancelling parcel ${trackingNumber}: cancel it in the Envio portal.`;
+  await db.update(orders).set(cancelled ? { courierTrackingNumber: null, courierBookedAt: null, courierStatus: null, courierAutoError: warning } : { courierTrackingNumber: trackingNumber, courierStatus: "Cancel this parcel at TCS", courierAutoError: warning }).where(and(eq(orders.id, orderId), eq(orders.courierTrackingNumber, PENDING)));
+  await db.insert(orderStatusHistory).values({ orderId, fromStatus: null, toStatus: "cancelled", note: warning, actorEmail });
+  await auditLogEntry({ actorEmail, action: "order.tcs_withdrawn", entityType: "order", entityId: orderId, detail: { trackingNumber, cancelled } });
+  return fail("conflict", warning);
+}
+
+/** The owner looked in Envio and TCS has no parcel for an unconfirmed booking: allow booking again. */
+export async function releaseUnconfirmedBooking(orderId: string, actorEmail: string): Promise<BookResult> {
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!order) return fail("not_found", "Order not found.");
+  if (!isBookingUncertain(order)) return fail("conflict", "There is no unconfirmed booking on this order (it may still be running: wait two minutes).");
+  const [released] = await db.update(orders).set({ courierTrackingNumber: null, courierBookedAt: null, courierStatus: null, courierAutoError: null }).where(and(eq(orders.id, orderId), eq(orders.courierTrackingNumber, PENDING))).returning({ id: orders.id });
+  if (!released) return fail("conflict", "This order changed just now – refresh and try again.");
+  await db.insert(orderStatusHistory).values({ orderId, fromStatus: order.orderStatus, toStatus: order.orderStatus, note: "Checked in Envio: TCS has no parcel, booking allowed again", actorEmail });
+  await auditLogEntry({ actorEmail, action: "order.tcs_unconfirmed_released", entityType: "order", entityId: orderId, detail: {} });
+  return { ok: true, trackingNumber: "" };
+}
+
 /** The owner booked the parcel on the TCS website (or by phone) and types the tracking number in here. */
 export async function saveManualTracking(orderId: string, trackingNumber: string, actorEmail: string, courier?: string): Promise<BookResult> {
   const cn = trackingNumber.replace(/\s+/g, "");
-  if (!/^[A-Za-z0-9-]{6,24}$/.test(cn)) return fail("invalid", "That doesn't look like a TCS tracking number. It is usually 10–14 digits.");
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   if (!order) return fail("not_found", "Order not found.");
+  // Other couriers use longer numbers than TCS does.
+  if (order.isInternational) {
+    if (!/^[A-Za-z0-9-]{6,40}$/.test(cn)) return fail("invalid", "A tracking number is 6 to 40 letters, digits or dashes.");
+  } else if (!/^[A-Za-z0-9-]{6,24}$/.test(cn)) return fail("invalid", "That doesn't look like a TCS tracking number. It is usually 10–14 digits.");
+  if (order.courierTrackingNumber === PENDING && !isBookingUncertain(order)) return fail("conflict", "This order is being booked right now. Wait two minutes, then refresh.");
   if (!BOOKABLE_STATUSES.includes(order.orderStatus)) return fail("not_bookable", "Confirm the order first, then add the tracking number.");
   // Only an overseas parcel can travel with another courier; a Pakistan order is always TCS.
   const courierName = order.isInternational ? (courier ?? "").trim().slice(0, 40) || "TCS" : "TCS";
   const [saved] = await db
     .update(orders)
     .set({ courierName, courierTrackingNumber: cn, courierBookedAt: new Date(), courierStatus: "Booked", courierSyncedAt: null, courierAutoError: null })
-    .where(and(eq(orders.id, orderId), inArray(orders.orderStatus, BOOKABLE_STATUSES), or(isNull(orders.courierTrackingNumber), ne(orders.courierTrackingNumber, PENDING))))
+    // guarded on exactly what was read, so a booking that starts or finishes at this moment is never overwritten
+    .where(and(eq(orders.id, orderId), inArray(orders.orderStatus, BOOKABLE_STATUSES), order.courierTrackingNumber ? eq(orders.courierTrackingNumber, order.courierTrackingNumber) : isNull(orders.courierTrackingNumber)))
     .returning({ id: orders.id });
   if (!saved) return fail("conflict", "This order changed just now – refresh and try again.");
   // The "booked" message to the customer names TCS, so it is not sent for a parcel travelling with another courier.
@@ -177,9 +226,14 @@ export async function saveManualTracking(orderId: string, trackingNumber: string
  * `cancelled` says whether TCS confirmed; when it did not (TCS website booking, TCS down), the order is
  * still freed and the caller shows `warning` so the owner can also cancel it on the TCS website.
  */
-export async function releaseCourierBooking(order: Pick<OrderRow, "id" | "orderNumber" | "courierTrackingNumber"> & { isInternational?: boolean }, actorEmail: string): Promise<{ had: boolean; cancelled: boolean; warning?: string }> {
+export async function releaseCourierBooking(order: Pick<OrderRow, "id" | "orderNumber" | "courierTrackingNumber"> & { isInternational?: boolean; courierStatus?: string | null; courierBookedAt?: Date | null }, actorEmail: string): Promise<{ had: boolean; cancelled: boolean; warning?: string }> {
   const cn = order.courierTrackingNumber;
-  if (!cn || cn === PENDING) return { had: false, cancelled: false };
+  if (!cn) return { had: false, cancelled: false };
+  if (cn === PENDING) {
+    // Still running: when TCS answers, the booking sees the order is cancelled and takes the parcel back. Unknown outcome: only the owner can check.
+    const unknown = isBookingUncertain({ courierTrackingNumber: cn, courierStatus: order.courierStatus ?? null, courierBookedAt: order.courierBookedAt ?? null });
+    return { had: true, cancelled: false, warning: unknown ? `TCS may have a parcel for order ${order.orderNumber} (the booking was never confirmed). Check the Envio portal and cancel it there.` : `Order ${order.orderNumber} was being booked with TCS at this moment. The parcel will be cancelled automatically; open the order in two minutes to check.` };
+  }
   let cancelled = false;
   let warning: string | undefined;
   if (order.isInternational) {
@@ -253,7 +307,11 @@ export async function autoBookOnConfirm(orderId: string, actorEmail: string): Pr
     if (order.isInternational) return { tone: "info", text: "Overseas order: not booked automatically. Ship it yourself and add the tracking number." };
     const result = await bookOrderWithTcs(orderId, actorEmail);
     if (result.ok) return { tone: "good", text: `TCS booked ✓ Tracking number ${result.trackingNumber}` };
-    if (result.kind === "conflict") return null; // someone else is booking it right now
+    if (result.kind === "conflict") {
+      const [after] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+      // nothing to report when someone else is booking it right now; an unknown outcome or a withdrawn parcel must be said out loud
+      return after && (isBookingUncertain(after) || after.courierAutoError) ? { tone: "bad", text: result.message } : null;
+    }
     const reason = `Automatic TCS booking did not happen: ${result.message}`;
     await db.update(orders).set({ courierAutoError: reason.slice(0, 500) }).where(and(eq(orders.id, orderId), isNull(orders.courierTrackingNumber)));
     return { tone: "bad", text: `${reason} Fix it on the order and press “Book with TCS”.` };
