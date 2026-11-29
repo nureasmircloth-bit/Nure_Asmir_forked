@@ -6,7 +6,7 @@
 //   POST /ecom/api/booking/cancel                              – cancels (fails with FAILURE once picked up)
 //   POST /ecom/api/booking/reverse                             – books a reverse pickup
 //   GET  /tracking/api/Tracking/GetDynamicTrackDetail?consignee=CN  – latest scripted status (or FAIL when none yet)
-//   POST /__next {mode, ms}                                     – the NEXT create: "lost" (parcel made, then HTTP 500), "refuse" (400), "slow" (answers after ms)
+//   POST /__next {mode}                                         – the NEXT create: "lost" (parcel made, then HTTP 500), "refuse" (400), "slow" (answers after 2.5 s)
 //   GET  /__state                                               – everything received
 //   POST /__status {cn, status}                                 – script the tracking status for a CN
 //   DELETE /__state                                             – reset
@@ -19,6 +19,7 @@ let statuses = new Map();
 let counter = 770000000000;
 let log = [];
 let nextCreate = null;
+const SLOW_MS = 2500; // fixed: the delay is never taken from a request
 
 const readBody = (req) =>
   new Promise((resolve) => {
@@ -78,7 +79,7 @@ http
       const cn = String(counter++);
       bookings.set(cn, { cn, referenceno: ship.referenceno, codamount: ship.codamount, pieces: ship.pieces, cityname: cons.cityname, mobile: cons.mobile, firstname: cons.firstname, middlename: cons.middlename, address1: cons.address1, cancelled: false });
       if (plan?.mode === "lost") return send(res, 500, { message: "Internal Server Error" });
-      if (plan?.mode === "slow") await new Promise((resolve) => setTimeout(resolve, plan.ms ?? 1000));
+      if (plan?.mode === "slow") await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
       return send(res, 200, { response: "SUCCESS", consignmentNo: cn, code: "200", status: true });
     }
     if (url.pathname === "/ecom/api/booking/cancel") {

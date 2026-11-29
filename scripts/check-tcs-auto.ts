@@ -12,7 +12,7 @@ let failures = 0;
 const check = (name: string, ok: boolean, detail?: unknown) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}`); if (!ok) { failures++; if (detail !== undefined) console.log(JSON.stringify(detail)); } };
 const bookings = async () => ((await (await fetch(`${process.env.TCS_BASE_URL}/__state`)).json()) as { bookings: Array<{ referenceno: string; cancelled: boolean }> }).bookings;
 const parcels = async (ref: string) => (await bookings()).filter((b) => b.referenceno === ref);
-const nextCreate = (plan: { mode: string; ms?: number }) => fetch(`${process.env.TCS_BASE_URL}/__next`, { method: "POST", body: JSON.stringify(plan) });
+const nextCreate = (plan: { mode: string }) => fetch(`${process.env.TCS_BASE_URL}/__next`, { method: "POST", body: JSON.stringify(plan) });
 
 async function makeOrder(number: string, extra: Partial<typeof orders.$inferInsert> = {}) {
   const [row] = await db.insert(orders).values({
@@ -96,7 +96,7 @@ async function main() {
   check("a clear refusal frees the order for another try", !no.ok && !(await read(refused)).courierTrackingNumber && (await bookOrderWithTcs(refused, "tester@example.com")).ok, no);
 
   // cancelled while TCS is still answering
-  await nextCreate({ mode: "slow", ms: 2500 });
+  await nextCreate({ mode: "slow" });
   const raced = await makeOrder("T-RACE", { orderStatus: "confirmed" });
   const booking = bookOrderWithTcs(raced, "tester@example.com");
   for (let i = 0; i < 200 && (await parcels("T-RACE")).length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 20));
