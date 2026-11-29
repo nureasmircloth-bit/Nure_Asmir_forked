@@ -58,6 +58,8 @@ const orderSchema = z
     deliveryCharge: z.number("deliveryCharge must be a number").int().min(0).max(100000).optional(),
     discount: z.number("discount must be a number").int().min(0).max(10000000).optional(),
     notes: z.string().trim().max(1000).nullish(),
+    // Going outside Pakistan: shipped by hand, never booked through TCS. No delivery area is needed; the charge is the one quoted.
+    international: z.boolean().optional(),
     items: z.array(itemSchema).min(1, "at least one item is required").max(MAX_ITEMS_PER_ORDER, `at most ${MAX_ITEMS_PER_ORDER} items per order`),
   })
   .strict();
@@ -125,7 +127,8 @@ export type OrderPlan = {
   city: string;
   province: string;
   address: string;
-  zone: ZoneRow;
+  /** null for an overseas order placed without a delivery area. */
+  zone: ZoneRow | null;
   paymentMethod: "cod" | "bank_deposit";
   paymentStatus: "pending" | "paid";
   notes: string | null;
@@ -134,7 +137,9 @@ export type OrderPlan = {
   deliveryCharge: number;
   discount: number;
   total: number;
-  estimatedDeliveryDate: string;
+  /** null when no delivery time can be promised (overseas, no area chosen). */
+  estimatedDeliveryDate: string | null;
+  international: boolean;
 };
 
 export type ResolveResult = { ok: true; plan: OrderPlan } | { ok: false; errors: string[] };
@@ -215,7 +220,8 @@ export function resolveOrder(raw: unknown, catalog: Catalog, consumed?: Map<stri
   let zone: ZoneRow | undefined;
   if (input.zoneId) zone = catalog.zones.find((candidate) => candidate.id === input.zoneId);
   else if (input.zone) zone = catalog.zones.find((candidate) => lower(candidate.name) === lower(input.zone as string));
-  if (!zone) {
+  // A Pakistan order must have a delivery area. An overseas one does not; if it names one, it must still exist.
+  if (!zone && (!input.international || input.zoneId || input.zone)) {
     errors.push(
       input.zoneId || input.zone
         ? `zone: "${input.zone ?? input.zoneId}" isn't an active delivery zone (use one of: ${catalog.zones.map((candidate) => candidate.name).join(", ") || "none configured"})`
@@ -260,10 +266,10 @@ export function resolveOrder(raw: unknown, catalog: Catalog, consumed?: Map<stri
     });
   }
 
-  if (errors.length || !zone) return { ok: false, errors };
+  if (errors.length || (!zone && !input.international)) return { ok: false, errors };
 
   const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0);
-  const deliveryCharge = input.deliveryCharge ?? computeDeliveryCharge({ mode: catalog.deliveryMode, subtotal, freeAbove: catalog.freeDeliveryThreshold, zoneCharge: zone.deliveryCharge, flatCharge: catalog.flatDeliveryCharge });
+  const deliveryCharge = input.deliveryCharge ?? (input.international || !zone ? 0 : computeDeliveryCharge({ mode: catalog.deliveryMode, subtotal, freeAbove: catalog.freeDeliveryThreshold, zoneCharge: zone.deliveryCharge, flatCharge: catalog.flatDeliveryCharge }));
   const discount = input.discount ?? 0;
   if (discount > subtotal + deliveryCharge) return { ok: false, errors: [`discount: PKR ${discount} is more than the order's value (PKR ${subtotal + deliveryCharge})`] };
 
@@ -278,16 +284,18 @@ export function resolveOrder(raw: unknown, catalog: Catalog, consumed?: Map<stri
       city: input.city,
       province: input.province,
       address: input.address,
-      zone,
+      zone: zone ?? null,
       paymentMethod: input.paymentMethod,
       paymentStatus: input.paymentStatus ?? "pending",
       notes: input.notes?.trim() || null,
+      international: input.international === true,
       lines,
       subtotal,
       deliveryCharge,
       discount,
       total: subtotal + deliveryCharge - discount,
-      estimatedDeliveryDate: new Date(Date.now() + zone.estimatedDaysMax * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      // Pakistan delivery times do not apply overseas.
+      estimatedDeliveryDate: zone && !input.international ? new Date(Date.now() + zone.estimatedDaysMax * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) : null,
     },
   };
 }
@@ -446,6 +454,7 @@ export async function placeAdminOrder(raw: unknown, adminEmail: string, idempote
       reservationExpiresAt: null,
       notes: plan.notes,
       estimatedDeliveryDate: plan.estimatedDeliveryDate,
+      isInternational: plan.international,
     });
     orderInserted = true;
 
