@@ -821,3 +821,8 @@ p, .pcard-title { text-wrap: pretty; }
 .size-guide-chart { display: block; width: 100%; height: auto; }
 /* With a picture the box shows only the picture; the close button sits on its top-right corner. */
 .size-guide:has(.size-guide-chart) .size-guide-close { top: 10px; right: 10px; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: #111; box-shadow: 0 2px 10px rgba(0,0,0,.3); font-size: 26px; z-index: 2; }
+
+/* Product photos are shown whole inside their 3:4 frames, never cropped: a photo taller or wider than 3:4 (the owner's phone shots are often
+   9:16) keeps the head and the shoes, and the frame's light background fills the sides. Banners, category tiles and page pictures still fill their boxes. */
+.pcard-media img, .slide-track > .slide img, .product-stage img, .product-thumbnails button img, .search-hit-media img, .cart-image img, .cart-toast-thumb img { object-fit: contain; }
+.cart-image { background: #f3f3f2; }
