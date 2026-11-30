@@ -82,6 +82,8 @@ export function ProductView({
   const choosesSize = sizeOptions.length > 1;
   const selected: CatalogVariant | null = choosesSize ? (colorVariants.find((variant) => variant.id === sizeId) ?? null) : (colorVariants[0] ?? null);
   const shown = selected ?? colorVariants.find((variant) => variant.isDefault) ?? colorVariants[0] ?? defaultVariant;
+  // Article number (SKU) under the name: the chosen size's own code, or, before a size is picked, the part every size of this colour shares.
+  const articleNumber = selected?.sku ?? sharedSkuStart(colorVariants.map((variant) => variant.sku));
 
   /** Choosing a colour (a swatch, or swiping into its photos). The same size is kept when the new colour has it, otherwise the shopper picks again. */
   function chooseColor(next: string) {
@@ -103,6 +105,11 @@ export function ProductView({
           <Link href={`/collections/${product.category}`}>{product.type}</Link>
         </nav>
         <h1>{product.name}</h1>
+        {articleNumber && (
+          <p className="product-sku">
+            <strong>SKU:</strong> <span>{articleNumber}</span>
+          </p>
+        )}
         {product.comingSoon ? (
           <p className="product-price price-request">Coming soon</p>
         ) : product.priceOnRequest ? (
@@ -225,4 +232,18 @@ export function ProductView({
       </div>
     </>
   );
+}
+
+/** The start that all the given codes share, without a trailing dash (NA-SH-LIN-M and NA-SH-LIN-L give NA-SH-LIN). Empty when it is too short to mean anything. */
+function sharedSkuStart(skus: string[]): string {
+  const codes = skus.filter(Boolean);
+  if (codes.length === 0) return "";
+  let start = codes[0];
+  for (const code of codes.slice(1)) {
+    let i = 0;
+    while (i < start.length && i < code.length && start[i] === code[i]) i++;
+    start = start.slice(0, i);
+  }
+  start = start.replace(/[-_\s.\/]+$/, "");
+  return start.length >= 3 ? start : "";
 }
