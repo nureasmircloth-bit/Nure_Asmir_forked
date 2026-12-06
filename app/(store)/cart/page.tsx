@@ -97,9 +97,9 @@ export default function CartPage() {
                 <article key={item.variantId}>
                   <div className="cart-image">
                     {item.imageUrl ? (
-                      <Image src={item.imageUrl} alt="" fill sizes="130px" />
+                      <Image src={item.imageUrl} alt={item.name} fill sizes="130px" />
                     ) : (
-                      <Image src="/placeholder.webp" alt="" fill unoptimized sizes="130px" />
+                      <Image src="/placeholder.webp" alt={item.name} fill unoptimized sizes="130px" />
                     )}
                   </div>
                   <div>
