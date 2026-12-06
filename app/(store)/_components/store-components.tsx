@@ -115,7 +115,7 @@ export function ProductCard({ product, priority = false, sizes, swipe = true }: 
                 {(position === 0 || seen.has(position)) && (
                   <Image
                     src={url}
-                    alt={position === 0 ? product.name : ""}
+                    alt={product.name}
                     fill
                     sizes={cardSizes}
                     priority={priority && position === 0}

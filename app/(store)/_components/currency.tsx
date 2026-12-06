@@ -171,7 +171,7 @@ export function CurrencySwitcher() {
       <div className="currency-bar">
         <button type="button" className="currency-main" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={flagSrc(currency)} width={20} height={15} alt="" />
+          <img src={flagSrc(currency)} width={20} height={15} alt={`${currency} flag`} />
           {currency} <span aria-hidden="true">▾</span>
         </button>
       </div>
@@ -190,7 +190,7 @@ export function CurrencySwitcher() {
                 }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={flagSrc(item.code)} width={20} height={15} alt="" loading="lazy" />
+                <img src={flagSrc(item.code)} width={20} height={15} alt={`${item.code} flag`} loading="lazy" />
                 <b>{item.code}</b>
                 <span>{item.name}</span>
               </button>

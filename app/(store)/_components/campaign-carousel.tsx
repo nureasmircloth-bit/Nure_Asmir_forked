@@ -143,7 +143,7 @@ export function CampaignCarousel({ slides }: { slides: CampaignSlide[] }) {
                   width={1600}
                   height={900}
                   style={{ width: "100%", height: "100%", objectFit: "cover", aspectRatio: "16 / 9" }}
-                  alt={index === active ? item.altText : ""}
+                  alt={item.altText || "Nure Asmir – men's wear"}
                   loading="eager"
                   fetchPriority={eager ? "high" : "auto"}
                   decoding={eager ? "sync" : "async"}

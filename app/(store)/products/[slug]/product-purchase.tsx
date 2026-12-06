@@ -267,7 +267,7 @@ export function ProductPurchase({
               ×
             </button>
             <div className="cart-toast-thumb">
-              <Image src={product.imageUrl ?? "/placeholder.webp"} alt="" fill sizes="56px" />
+              <Image src={product.imageUrl ?? "/placeholder.webp"} alt={product.name} fill sizes="56px" />
             </div>
             <div className="cart-toast-body">
               <strong>

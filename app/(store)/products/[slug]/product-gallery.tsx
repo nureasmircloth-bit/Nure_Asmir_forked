@@ -193,7 +193,7 @@ export function ProductGallery({ name, slides, fallback, activeColor, onColorCha
         <div className="product-thumbnails">
           {gallery.map((image, position) => ({ image, position })).filter(({ image }) => image.color === current.color).map(({ image, position }, shownAt) => (
             <button key={image.id} type="button" className={position === index ? "active" : ""} onClick={() => go(position)} aria-label={`View image ${shownAt + 1}`}>
-              <Image src={image.url} alt="" fill sizes="76px" />
+              <Image src={image.url} alt={image.altText || `${name} – photo ${shownAt + 1}`} fill sizes="76px" />
             </button>
           ))}
         </div>
@@ -215,7 +215,7 @@ export function ProductGallery({ name, slides, fallback, activeColor, onColorCha
               {(position === 0 || seen.has(position) || position === index) && (
                 <Image
                   src={image.url}
-                  alt={image.altText}
+                  alt={image.altText || name}
                   fill
                   priority={position === 0 && !copy}
                   loading={position === 0 && !copy ? undefined : "eager"}
@@ -271,7 +271,7 @@ export function ProductGallery({ name, slides, fallback, activeColor, onColorCha
           {/* keyed by the photo so each change plays the slide-in from the side it came from */}
           <div className="lightbox-frame" key={index} data-dir={direction} onClick={(event) => event.stopPropagation()}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={sharpest(current.url)} alt={current.altText} />
+            <img src={sharpest(current.url)} alt={current.altText || name} />
           </div>
           {gallery.length > 1 && (
             <button type="button" className="lightbox-nav next" aria-label="Next photo" onClick={(event) => { event.stopPropagation(); stepLoop(1); }}>›</button>

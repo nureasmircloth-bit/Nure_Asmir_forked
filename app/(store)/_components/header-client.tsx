@@ -411,7 +411,7 @@ function SearchOverlay({
             {hits.map((hit) => (
               <Link key={hit.objectID} href={`/products/${hit.slug}`} className="search-hit" onClick={onClose}>
                 <div className="search-hit-media">
-                  <Image src={hit.imageUrl ?? "/placeholder.webp"} alt="" fill sizes="(max-width: 900px) 46vw, 240px" />
+                  <Image src={hit.imageUrl ?? "/placeholder.webp"} alt={hit.name} fill sizes="(max-width: 900px) 46vw, 240px" />
                   {deals[hit.objectID] && <span className="pcard-badge sale">{discountLabel(deals[hit.objectID].price, deals[hit.objectID].compareAtPrice)}</span>}
                 </div>
                 <p
