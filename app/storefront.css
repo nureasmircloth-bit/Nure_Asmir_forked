@@ -826,3 +826,8 @@ p, .pcard-title { text-wrap: pretty; }
    9:16) keeps the head and the shoes, and the frame's light background fills the sides. Banners, category tiles and page pictures still fill their boxes. */
 .pcard-media img, .slide-track > .slide img, .product-stage img, .product-thumbnails button img, .search-hit-media img, .cart-image img, .cart-toast-thumb img { object-fit: contain; }
 .cart-image { background: #f3f3f2; }
+
+/* Note shown when an old product address sends a visitor to a collection */
+.unavailable-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 760px; margin: 18px auto 0; padding: 12px 16px; border: 1px solid var(--line, #ddd); background: #faf7f2; color: var(--ink); font-size: 14px; line-height: 1.5; }
+.unavailable-notice p { margin: 0; }
+.unavailable-notice button { flex: none; width: 28px; height: 28px; border: 0; background: transparent; color: inherit; font-size: 22px; line-height: 1; cursor: pointer; }

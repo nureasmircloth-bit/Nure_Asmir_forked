@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { StoreFooter } from "../../_components/store-footer";
 import { ProductListJsonLd } from "../../_components/product-list-jsonld";
 import { ShopGrid } from "../../shop/shop-grid";
+import { UnavailableNotice } from "../../_components/unavailable-notice";
 import { CATALOG_PAGE_SIZE, countCatalogProducts, getActiveCategories, getCatalogProducts, getCategoryDiscounts, getCollectionBySlug, toCard } from "@/lib/commerce";
 import { BRAND, siteOrigin } from "@/lib/brand";
 import { getNonce } from "@/lib/nonce";
@@ -88,6 +89,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           ))}
         </nav>
         <h1 className="page-title">{found.title}</h1>
+        <UnavailableNotice />
         {categoryDiscount > 0 && <p className="listing-sale">Sale on now — up to −{categoryDiscount}% off</p>}
         {found.description && <p>{found.description}</p>}
         {found.kind === "category" && found.children.length > 0 && (

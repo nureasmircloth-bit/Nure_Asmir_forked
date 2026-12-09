@@ -7,7 +7,7 @@ import { BRAND } from "@/lib/brand";
 import { mediaUrl } from "@/lib/media-url";
 import { visibleTags } from "@/lib/category-tree";
 import { applySales, getActiveSales, getActiveSalesChecked } from "@/lib/sales";
-import { campaignSlides, categories, collections, productCollections, productImages, products, productVariants, siteSettings } from "@/db/schema";
+import { campaignSlides, categories, collections, deliveryZones, productCollections, productImages, products, productVariants, siteSettings } from "@/db/schema";
 import { refreshStorefront } from "@/lib/storefront-cache";
 
 export type CatalogVariant = {
@@ -988,4 +988,23 @@ export const getPublicSettings = cache(async (): Promise<PublicSettings> => {
     newsletterTitle: row?.newsletterTitle ?? "",
     newsletterText: row?.newsletterText ?? "",
   };
+});
+
+/** What delivery costs and takes across the delivery zones that are switched on (used for the delivery details Google shows next to a product). */
+export const getDeliverySummary = cache(async (): Promise<{ minCharge: number; minDays: number; maxDays: number } | null> => {
+  try {
+    const zones = await db
+      .select({ charge: deliveryZones.deliveryCharge, minDays: deliveryZones.estimatedDaysMin, maxDays: deliveryZones.estimatedDaysMax })
+      .from(deliveryZones)
+      .where(eq(deliveryZones.active, true));
+    if (zones.length === 0) return null;
+    const paid = zones.map((zone) => zone.charge).filter((charge) => charge > 0);
+    return {
+      minCharge: paid.length ? Math.min(...paid) : 0,
+      minDays: Math.min(...zones.map((zone) => zone.minDays)),
+      maxDays: Math.max(...zones.map((zone) => zone.maxDays)),
+    };
+  } catch {
+    return null;
+  }
 });
