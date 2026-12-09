@@ -34,7 +34,25 @@ export function CampaignCarousel({ slides }: { slides: CampaignSlide[] }) {
   const fading = useRef(false);
   const queued = useRef<((index: number) => number) | null>(null);
 
+  // Only the first banner is fetched with the page. The others are fetched a moment after the page has finished loading (or at once when the shopper touches the banner),
+  // so they do not share a slow phone connection with the first picture while it is still arriving.
+  const [loadRest, setLoadRest] = useState(false);
+  useEffect(() => {
+    if (items.length < 2) return;
+    let timer = 0;
+    const later = () => {
+      timer = window.setTimeout(() => setLoadRest(true), 400);
+    };
+    if (document.readyState === "complete") later();
+    else window.addEventListener("load", later, { once: true });
+    return () => {
+      window.removeEventListener("load", later);
+      window.clearTimeout(timer);
+    };
+  }, [items.length]);
+
   const show = useCallback((next: (index: number) => number) => {
+    setLoadRest(true);
     if (fading.current) {
       queued.current = next;
       return;
@@ -76,6 +94,7 @@ export function CampaignCarousel({ slides }: { slides: CampaignSlide[] }) {
       return;
     }
     setPaused(true);
+    setLoadRest(true);
     const touch = event.touches[0];
     touchStart.current = { x: touch.clientX, y: touch.clientY, time: performance.now() };
   };
@@ -135,7 +154,8 @@ export function CampaignCarousel({ slides }: { slides: CampaignSlide[] }) {
               aria-hidden={index !== active}
             >
               <picture>
-                {item.mobileImageUrl && <source media="(max-width: 700px)" srcSet={buildSrcSet(item.mobileImageUrl)} sizes="100vw" />}
+                {item.mobileImageUrl && <source media="(max-width: 700px)" srcSet={buildSrcSet(item.mobileImageUrl)} sizes="85vw" />}
+                {(eager || loadRest || index === active) && (
                 <img
                   src={desktopSrc}
                   srcSet={buildSrcSet(item.imageUrl) || undefined}
@@ -148,6 +168,7 @@ export function CampaignCarousel({ slides }: { slides: CampaignSlide[] }) {
                   fetchPriority={eager ? "high" : "auto"}
                   decoding={eager ? "sync" : "async"}
                 />
+                )}
               </picture>
               <Link href={item.ctaHref} className="banner-link" tabIndex={index === active ? 0 : -1} aria-label={item.ctaLabel || "Shop now"} />
             </div>

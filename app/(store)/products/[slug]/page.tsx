@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { getCatalogProducts, getProductBySlug, getPublicSettings, toCard } from "@/lib/commerce";
+import { redirect } from "next/navigation";
+import { getActiveCategories, getCatalogProducts, getDeliverySummary, getProductBySlug, getPublicSettings, toCard } from "@/lib/commerce";
+import { unavailableProductDestination } from "@/lib/unavailable-product";
 import { BRAND, siteOrigin } from "@/lib/brand";
 import { getNonce } from "@/lib/nonce";
 import { ProductRail } from "../../_components/store-components";
@@ -34,15 +35,19 @@ function absolute(url: string): string {
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [product, settings] = await Promise.all([getProductBySlug(slug), getPublicSettings()]);
+  const [product, settings, delivery] = await Promise.all([getProductBySlug(slug), getPublicSettings(), getDeliverySummary()]);
   const nonce = getNonce();
-  if (!product) notFound();
+  // A product that no longer exists sends the visitor to the nearest collection (or New arrivals) with a note that it is currently not available.
+  if (!product) redirect(unavailableProductDestination(slug, (await getActiveCategories()).map((category) => category.slug)));
 
   const origin = siteOrigin();
   const fallbackImage = "/placeholder.webp";
   const primaryImage = absolute(product.imageUrl ?? fallbackImage);
   const canonicalUrl = `${origin}/products/${product.slug}`;
-  const related = (await getCatalogProducts({ categorySlug: product.category, limit: 11 })).filter((entry) => entry.slug !== product.slug).slice(0, 10).map(toCard);
+  // "You may also like" is extra: if the database hiccups while loading it, try once more and otherwise show the product without it rather than an error page.
+  const loadRelated = () => getCatalogProducts({ categorySlug: product.category, limit: 11 });
+  const relatedProducts = await loadRelated().catch(() => loadRelated()).catch(() => []);
+  const related = relatedProducts.filter((entry) => entry.slug !== product.slug).slice(0, 10).map(toCard);
 
   const breadcrumbJsonLd = {
     "@context": "https://schema.org",
@@ -54,12 +59,40 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     ],
   };
 
+  // What Google shows next to the product: how long the return window is and what delivery costs and takes. These come from the same Settings and delivery zones the shop itself uses.
+  const range = (minValue: number, maxValue: number) => ({ "@type": "QuantitativeValue", minValue, maxValue, unitCode: "DAY" });
+  const bespoke = product.fulfilment === "bespoke";
+  const returnPolicy = {
+    "@type": "MerchantReturnPolicy",
+    applicableCountry: "PK",
+    // Made-to-order pieces can only come back when they arrive defective (see the returns policy); ready-to-wear pieces have the return window from Settings.
+    returnPolicyCategory: bespoke ? "https://schema.org/MerchantReturnNotPermitted" : "https://schema.org/MerchantReturnFiniteReturnWindow",
+    ...(bespoke ? {} : { merchantReturnDays: settings.refundWindowDays, returnMethod: "https://schema.org/ReturnByMail" }),
+    merchantReturnLink: `${origin}/policies/returns`,
+  };
+  const handling = (bespoke ? settings.bespokeDeliveryText : settings.readyDeliveryText).match(/d+/g)?.map(Number) ?? [];
+  const shippingDetails = delivery
+    ? {
+        "@type": "OfferShippingDetails",
+        shippingRate: { "@type": "MonetaryAmount", value: delivery.minCharge, currency: "PKR" },
+        shippingDestination: { "@type": "DefinedRegion", addressCountry: "PK" },
+        deliveryTime: {
+          "@type": "ShippingDeliveryTime",
+          // Ready to wear leaves within a day; a made-to-order piece takes the time shown on its page to make.
+          handlingTime: bespoke && handling.length ? range(Math.min(...handling), Math.max(...handling)) : range(0, 1),
+          transitTime: range(delivery.minDays, delivery.maxDays),
+        },
+      }
+    : undefined;
   const offer = (price: number, available: number) => ({
     "@type": "Offer",
     priceCurrency: "PKR",
     price,
     availability: available > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+    itemCondition: "https://schema.org/NewCondition",
     url: canonicalUrl,
+    hasMerchantReturnPolicy: returnPolicy,
+    ...(shippingDetails ? { shippingDetails } : {}),
   });
   const description = product.seoDescription || product.shortDescription || product.description;
   const sizeVaries = product.variants.some((variant) => variant.size);
@@ -70,8 +103,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     return own ? absolute(own.url) : primaryImage;
   };
   const keywordList = product.seoKeywords?.split(",").map((word) => word.trim()).filter(Boolean).slice(0, 15).join(", ");
+  // A product with no price (price on request, coming soon) has no offer, and Google needs an offer, a review or a rating to accept it: such a product gets no product data.
   const jsonLd =
-    product.variants.length >= 2
+    product.priceOnRequest || product.comingSoon
+      ? null
+      : product.variants.length >= 2
       ? {
           "@context": "https://schema.org",
           "@type": "ProductGroup",
@@ -84,11 +120,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           hasVariant: product.variants.map((variant) => ({
             "@type": "Product",
             name: `${product.name} — ${variant.name}`,
+            description,
             sku: variant.sku,
             color: variant.color,
             ...(variant.size ? { size: variant.size } : {}),
             image: [photoFor(variant.color)],
-            ...(product.priceOnRequest || product.comingSoon ? {} : { offers: offer(variant.price, variant.available) }),
+            offers: offer(variant.price, variant.available),
           })),
         }
       : {
@@ -100,12 +137,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           ...(keywordList ? { keywords: keywordList } : {}),
           sku: product.sku,
           brand: { "@type": "Brand", name: BRAND.name },
-          ...(product.priceOnRequest || product.comingSoon ? {} : { offers: offer(product.price, product.stock) }),
+          offers: offer(product.price, product.stock),
         };
 
   return (
     <main className="page-fade-in">
-      <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      {jsonLd && <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}
       <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
       <section className="product-page">
         <ProductView

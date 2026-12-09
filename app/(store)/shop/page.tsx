@@ -3,6 +3,7 @@ import { topLevel } from "@/lib/category-tree";
 import { StoreFooter } from "../_components/store-footer";
 import { Breadcrumbs } from "../_components/breadcrumbs";
 import { ProductListJsonLd } from "../_components/product-list-jsonld";
+import { UnavailableNotice } from "../_components/unavailable-notice";
 import { ShopGrid } from "./shop-grid";
 import { CATALOG_PAGE_SIZE, countCatalogProducts, getActiveCategories, getCatalogProducts, toCard } from "@/lib/commerce";
 
@@ -28,6 +29,7 @@ export default async function ShopPage() {
         <Breadcrumbs trail={[{ name: "Shop" }]} path="/shop" />
         <ProductListJsonLd name="New arrivals" path="/shop" products={products} />
         <h1 className="page-title">New arrivals</h1>
+        <UnavailableNotice />
       </header>
       <ShopGrid products={products.map(toCard)} total={total} categories={categories.map((category) => ({ slug: category.slug, name: category.name }))} />
       <StoreFooter />
