@@ -1,6 +1,6 @@
 import { hasFilters, sizeRank, type CatalogFilters } from "@/lib/catalog-filters";
 import { cache } from "react";
-import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { chunked, likeEsc } from "@/db/sql-compat";
 import { BRAND } from "@/lib/brand";
@@ -189,6 +189,8 @@ export type CatalogQuery = {
   ids?: string[];
   /** Only products the owner ticked "Show on the home page". */
   featuredOnly?: boolean;
+  /** Only products the owner ticked "New arrival" whose 30 days are not over. */
+  newArrivalsOnly?: boolean;
   /** Words to look for in the name, type or short description (the search page's fallback when the search engine knows nothing). */
   search?: string;
   /** Price range / sizes / colours / in-stock-only: a product matches when ONE of its sizes-and-colours satisfies all of them together. */
@@ -224,6 +226,7 @@ function catalogWhere(query: CatalogQuery) {
       : undefined,
     query.ids ? (query.ids.length ? inArray(products.id, query.ids) : sql`false`) : undefined,
     query.featuredOnly ? eq(products.featured, true) : undefined,
+    query.newArrivalsOnly ? gt(products.newArrivalUntil, new Date()) : undefined,
     query.search ? searchWhere(query.search) : undefined,
   );
 }

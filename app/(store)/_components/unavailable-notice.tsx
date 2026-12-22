@@ -8,6 +8,8 @@ export function UnavailableNotice() {
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.get("notice") !== "unavailable") return;
+    // Reading the address is only possible in the browser, so the notice is switched on here after the page has loaded.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOpen(true);
     url.searchParams.delete("notice");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);

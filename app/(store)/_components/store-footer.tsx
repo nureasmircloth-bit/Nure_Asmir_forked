@@ -47,7 +47,8 @@ export async function StoreFooter() {
           <div className="footer-links">
             <div>
               <h3>Shop</h3>
-              <Link href="/shop">New arrivals</Link>
+              <Link href="/new-arrivals">New arrivals</Link>
+              <Link href="/shop">Shop all</Link>
               {categories.map((category) => (
                 <Link key={category.slug} href={`/collections/${category.slug}`}>
                   {category.name}

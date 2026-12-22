@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, desc, eq } from "drizzle-orm";
+import { isNewArrivalNow } from "@/lib/new-arrival";
 import { db } from "@/db";
 import { categories, productImages, products, productVariants } from "@/db/schema";
 import { PageHeader } from "../../../_ui/ui";
@@ -48,6 +49,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
           careInstructions: product.careInstructions ?? "",
           status: product.status as "draft" | "published" | "archived",
           featured: product.featured,
+          newArrival: isNewArrivalNow(product.newArrivalUntil),
           priceOnRequest: product.priceOnRequest,
           fulfilment: product.fulfilment === "bespoke" ? "bespoke" : "ready",
           badge: product.badge ?? "",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { newArrivalExpiry } from "@/lib/new-arrival";
 import { sandboxRoomMessage } from "@/lib/sandbox";
 import { runInBackground } from "@/lib/background";
 import { syncProductSearch } from "@/lib/search/algolia";
@@ -33,6 +34,7 @@ const createSchema = z.object({
   careInstructions: z.string().optional(),
   status: statusEnum.optional(),
   featured: z.boolean().optional(),
+  newArrival: z.boolean().optional(),
   priceOnRequest: z.boolean().optional(),
   fulfilment: z.enum(["ready", "bespoke"]).optional(),
   badge: z.string().optional(),
@@ -185,6 +187,7 @@ export async function POST(request: Request) {
         careInstructions: data.careInstructions || null,
         status: data.status ?? "draft",
         featured: data.featured ?? false,
+        newArrivalUntil: data.newArrival ? newArrivalExpiry() : null,
         priceOnRequest: data.priceOnRequest ?? false,
         fulfilment: data.fulfilment ?? "ready",
         badge: data.badge || null,

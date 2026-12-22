@@ -180,6 +180,8 @@ export const products = sqliteTable("products", {
   // SEO / feed fields
   status: text("status").notNull().default("draft"),
   featured: boolean("featured").notNull().default(false),
+  // "New arrival": the product is in the New arrivals row and page until this moment (30 days after the owner ticked it); null = not a new arrival.
+  newArrivalUntil: timestamp("new_arrival_until", { withTimezone: true }),
   // "Price on request": the price is not shown, the product cannot go in the bag, and the shopper asks for the price on WhatsApp.
   priceOnRequest: boolean("price_on_request").notNull().default(false),
   // "ready" (ready to wear) or "bespoke" (made to order): decides which delivery time the product page shows.

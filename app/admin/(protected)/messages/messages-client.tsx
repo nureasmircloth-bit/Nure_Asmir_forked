@@ -20,7 +20,8 @@ type SendStep = { messageId: string; total: number; delivered: number; cursor: s
 type Lookup = { orderNumber: string; name: string; email: string | null; phone: string };
 
 const PAGES: Array<[string, string]> = [
-  ["/shop", "New arrivals (the shop)"],
+  ["/new-arrivals", "New arrivals"],
+  ["/shop", "Shop all"],
   ["/", "Home page"],
 ];
 

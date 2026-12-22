@@ -20,6 +20,7 @@ export async function GET(request: Request) {
   const scope: CatalogQuery = {
     categorySlug: /^[a-z0-9-]{1,80}$/.test(cat) && cat !== "all" ? cat : undefined,
     search: q || undefined,
+    newArrivalsOnly: params.get("new") === "1" || undefined,
     filters: parseFilters(params),
   };
   const sort = (SORTS.has(sortParam) ? sortParam : "newest") as CatalogQuery["sort"];

@@ -28,6 +28,7 @@ export type EditorProduct = {
   careInstructions: string;
   status: "draft" | "published" | "archived";
   featured: boolean;
+  newArrival?: boolean;
   priceOnRequest?: boolean;
   fulfilment?: "ready" | "bespoke";
   badge: string;
@@ -99,6 +100,7 @@ export function ProductEditor({ categories, product, variants: initialVariants, 
     careInstructions: product?.careInstructions ?? "",
     status: (product?.status ?? "published") as "draft" | "published" | "archived",
     featured: product?.featured ?? false,
+    newArrival: product?.newArrival ?? false,
     priceOnRequest: product?.priceOnRequest ?? false,
     fulfilment: (product?.fulfilment ?? "ready") as "ready" | "bespoke",
     badge: product?.badge ?? "",
@@ -345,6 +347,8 @@ export function ProductEditor({ categories, product, variants: initialVariants, 
         careInstructions: form.careInstructions.trim() || null,
         status: form.status,
         featured: form.featured,
+        // Only sent when the owner changed the tick, so an unrelated edit made after the 30 days are over never starts a new window.
+        ...(isNew || form.newArrival !== (product?.newArrival ?? false) ? { newArrival: form.newArrival } : {}),
         priceOnRequest: form.priceOnRequest,
         fulfilment: form.fulfilment,
         badge: form.badge || null,
@@ -781,7 +785,14 @@ export function ProductEditor({ categories, product, variants: initialVariants, 
             <input type="checkbox" checked={form.featured} onChange={(event) => { setForm((c) => ({ ...c, featured: event.target.checked })); touch(); }} />
             <span>
               <strong>Show on the home page</strong>
-              <small className="a-help" style={{ display: "block" }}>Puts it in the “New arrivals” row.</small>
+              <small className="a-help" style={{ display: "block" }}>Puts it in the “Featured” row.</small>
+            </span>
+          </label>
+          <label className="a-check">
+            <input type="checkbox" checked={form.newArrival} onChange={(event) => { setForm((c) => ({ ...c, newArrival: event.target.checked })); touch(); }} />
+            <span>
+              <strong>New arrival</strong>
+              <small className="a-help" style={{ display: "block" }}>Shows it in “New arrivals” on the home page and the New arrivals page for 30 days. Leave it unticked when you upload an old product again.</small>
             </span>
           </label>
           <div className="a-field">
