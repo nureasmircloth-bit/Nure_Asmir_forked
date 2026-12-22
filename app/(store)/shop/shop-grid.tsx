@@ -42,7 +42,7 @@ export function ShopGrid({
 }) {
   const showTabs = !!categories?.length;
   const { currency, format } = useCurrency();
-  const paged = showTabs || !!scopeCategory || !!initialQuery;
+  const paged = showTabs || !!scopeCategory || !!initialQuery || newOnly;
   const [category, setCategory] = useState("all");
   const [sort, setSort] = useState<Sort>("newest");
   const [filters, setFilters] = useState<CatalogFilters>(EMPTY_FILTERS);
