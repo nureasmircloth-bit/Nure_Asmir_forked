@@ -17,6 +17,7 @@ export const NAV: NavGroup[] = [
       { href: "/admin/products", label: "Products", icon: "box" },
       { href: "/admin/stock", label: "Stock", icon: "grid", countKey: "stock" },
       { href: "/admin/collections", label: "Categories", icon: "folder" },
+      { href: "/admin/collections/sections", label: "Category page layout", icon: "image" },
     ],
   },
   {

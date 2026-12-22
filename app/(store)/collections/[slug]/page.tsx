@@ -6,6 +6,8 @@ import { StoreFooter } from "../../_components/store-footer";
 import { ProductListJsonLd } from "../../_components/product-list-jsonld";
 import { ShopGrid } from "../../shop/shop-grid";
 import { UnavailableNotice } from "../../_components/unavailable-notice";
+import { CollectionSectionHead } from "../../_components/collection-section";
+import { ProductRail } from "../../_components/store-components";
 import { CATALOG_PAGE_SIZE, countCatalogProducts, getActiveCategories, getCatalogProducts, getCategoryDiscounts, getCollectionBySlug, toCard } from "@/lib/commerce";
 import { BRAND, siteOrigin } from "@/lib/brand";
 import { getNonce } from "@/lib/nonce";
@@ -63,6 +65,12 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
 
   // A category is read one page at a time (the rest comes from the cached /api/catalog/page); a hand-made collection is small and shown whole.
   const [products, total] = found.kind === "collection" ? [found.collection.products, found.collection.products.length] : await Promise.all([getCatalogProducts({ categorySlug: slug, limit: CATALOG_PAGE_SIZE }), countCatalogProducts({ categorySlug: slug })]);
+  // A category that has categories inside it (Shirts -> Linen, Casual, Formal) opens as a run of sections, one per inner category in the owner's order:
+  // its picture and words, then a row of its products. An inner category with no products yet is left out.
+  const sections =
+    found.kind === "category" && found.children.length > 0
+      ? (await Promise.all(found.children.map(async (child) => ({ child, items: await getCatalogProducts({ categorySlug: child.slug, limit: 8 }).catch(() => []) })))).filter((section) => section.items.length > 0)
+      : [];
   const origin = siteOrigin();
   const categoryDiscount = found.kind === "category" ? ((await getCategoryDiscounts().catch(() => new Map<string, number>())).get(found.category.id) ?? 0) : 0;
   const breadcrumbJsonLd = {
@@ -92,7 +100,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         <UnavailableNotice />
         {categoryDiscount > 0 && <p className="listing-sale">Sale on now — up to −{categoryDiscount}% off</p>}
         {found.description && <p>{found.description}</p>}
-        {found.kind === "category" && found.children.length > 0 && (
+        {found.kind === "category" && found.children.length > 0 && sections.length === 0 && (
           // Categories inside this one (Shirts -> Formal Shirts): each is its own page, and this page already lists all of their products.
           <nav className="sub-chips" aria-label={`${found.title} categories`}>
             {found.children.map((child) => (<Link key={child.id} href={`/collections/${child.slug}`}>{child.name}</Link>))}
@@ -106,6 +114,20 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           </nav>
         )}
       </header>
+      {sections.map(({ child, items }, index) => (
+        <section key={child.id} className="csec" aria-label={child.name}>
+          <CollectionSectionHead
+            name={child.name}
+            description={child.description}
+            imageUrl={child.heroImageUrl ?? child.imageUrl}
+            blurDataUrl={child.heroImageUrl ? child.heroBlurDataUrl : child.blurDataUrl}
+            href={`/collections/${child.slug}`}
+            priority={index === 0}
+          />
+          <ProductRail lazy products={items.map(toCard)} />
+        </section>
+      ))}
+      {sections.length > 0 && <h2 className="csec-all-title">All {found.title}</h2>}
       <ShopGrid products={products.map(toCard)} total={total} scopeCategory={found.kind === "category" ? slug : undefined} />
       <StoreFooter />
     </main>
