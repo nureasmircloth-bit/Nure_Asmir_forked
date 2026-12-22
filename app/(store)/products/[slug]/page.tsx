@@ -17,7 +17,8 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const product = await getProductBySlug(slug);
   if (!product) return {};
-  const title = product.seoTitle || product.name;
+  // the page template adds the shop name, so a title that already ends with it ("... – Nure Asmir", "... by Nure Asmir") would show it twice
+  const title = (product.seoTitle || product.name).replace(new RegExp(`\\s*(?:[–—|-]|by)\\s*${BRAND.name}\\s*$`, "i"), "").trim() || product.name;
   // the owner's own words first; otherwise a full sentence that says what it is and what the shopper gets (about 155 characters is where Google cuts it)
   const fallback = `${product.name}${product.color ? ` in ${product.color}` : ""} from ${BRAND.name}. Delivered all over Pakistan with cash on delivery and easy exchanges.`;
   const description = (product.seoDescription || (product.shortDescription && product.shortDescription.length >= 60 ? product.shortDescription : `${product.shortDescription ? product.shortDescription.replace(/\.$/, "") + ". " : ""}${fallback}`)).slice(0, 160);

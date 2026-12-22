@@ -4,7 +4,7 @@ export const BRAND = {
   descriptor: "Men's Wear",
   tagline: "Tradition in a modern form",
   description:
-    "Nure Asmir is a Pakistani men's wear label — shalwar kameez, shirts, pants and leather accessories, delivered nationwide with cash on delivery.",
+    "Nure Asmir is a Pakistani men's wear label — shalwar kameez, shirts, waistcoats, suits, blazers and accessories, delivered nationwide with cash on delivery.",
   /** Used only when NEXT_PUBLIC_SITE_URL is not configured. */
   fallbackOrigin: "https://nureasmir.com",
   /** Shown as the sender name on transactional email / used in WhatsApp templates. */
