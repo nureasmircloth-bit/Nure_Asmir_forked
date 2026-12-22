@@ -332,7 +332,9 @@
   .section-heading { display: block; }
   .section-heading > p { width: 100%; margin-top: 16px; }
   .footer-links { grid-template-columns: 1fr 1fr; }
-  .footer-links > div:first-child { grid-column: 1 / -1; }
+  .footer-links > div:first-child, .footer-links > div:last-child { grid-column: 1 / -1; column-count: 2; column-gap: 24px; }
+  .footer-links > div:first-child h3, .footer-links > div:last-child h3 { column-span: all; }
+  .footer-links > div:first-child a, .footer-links > div:last-child a { break-inside: avoid; }
   .shop-toolbar { align-items: stretch; flex-direction: column; gap: 0; min-height: auto; border-bottom: 0; padding-bottom: 0; }
   .filter-tabs { width: 100%; border-bottom: 1px solid var(--line); padding-bottom: 0; }
   .filter-tabs button { padding: 14px 0; }
