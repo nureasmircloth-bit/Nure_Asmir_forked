@@ -54,7 +54,7 @@
     "react-hook-form": "^7.83.0",
     "resend": "^6.18.1",
     "tailwind-merge": "^3.6.0",
-    "wrangler": "^4.153.0",
+    "wrangler": "^4.177.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
