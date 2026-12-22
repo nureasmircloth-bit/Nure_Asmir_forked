@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+export const metadata = { title: "Page not found", robots: { index: false } };
+
 export default function NotFound() {
   return (
     <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: "120px 24px", background: "var(--paper, #ffffff)", color: "var(--ink, #111111)", textAlign: "center" }}>

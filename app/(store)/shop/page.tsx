@@ -16,7 +16,7 @@ export const revalidate = 600;
 
 export const metadata: Metadata = {
   title: "Shop all",
-  description: "Shop the full Nure Asmir range: shalwar kameez, shirts, pants and leather accessories.",
+  description: "Shop the full Nure Asmir range: shalwar kameez, shirts, waistcoats, suits, blazers and accessories.",
   alternates: { canonical: "/shop" },
 };
 
