@@ -7,15 +7,18 @@ import { HelpBox } from "../../_ui/client";
 import { Icon } from "../../_ui/icons";
 import { Badge, PageHeader } from "../../_ui/ui";
 import { SiteImageSlot } from "./site-image-slot";
+import { AtelierColors } from "./atelier-colors";
+import { getPublicSettings } from "@/lib/commerce";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Website pictures" };
 
 export default async function PicturesPage() {
-  const [slides, cats, overrides] = await Promise.all([
+  const [slides, cats, overrides, settings] = await Promise.all([
     db.select().from(campaignSlides).where(eq(campaignSlides.active, true)).orderBy(asc(campaignSlides.sortOrder)).limit(6),
     db.select().from(categories).orderBy(asc(categories.sortOrder), asc(categories.name)),
     getSiteImages(),
+    getPublicSettings(),
   ]);
 
   return (
@@ -95,6 +98,8 @@ export default async function PicturesPage() {
           <SiteImageSlot key={slot.slot} slot={slot.slot} label={slot.label} help={slot.help} size={slot.size} aspect={slot.aspect} fallback={slot.fallback} isMobile={slot.isMobile} current={overrides[slot.slot] ? { url: overrides[slot.slot].url, version: overrides[slot.slot].updatedAt } : null} />
         ))}
       </div>
+
+      <AtelierColors saved={{ bg: settings.atelierBgColor, text: settings.atelierTextColor, accent: settings.atelierAccentColor }} photoUrl={overrides.atelier_photo?.url ?? null} />
     </>
   );
 }

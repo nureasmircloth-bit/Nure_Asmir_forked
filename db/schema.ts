@@ -588,6 +588,10 @@ export const siteSettings = sqliteTable("site_settings", {
   themeFooterTextColor: text("theme_footer_text_color").notNull().default(""),
   themeCurrencyColor: text("theme_currency_color").notNull().default(""),
   themeCurrencyTextColor: text("theme_currency_text_color").notNull().default(""),
+  // Colours of the dark "Tailoring for the few" section at the end of the home page (empty = the built-in dark and gold look)
+  atelierBgColor: text("atelier_bg_color").notNull().default(""),
+  atelierTextColor: text("atelier_text_color").notNull().default(""),
+  atelierAccentColor: text("atelier_accent_color").notNull().default(""),
   pendingChanges: text("pending_changes"),
   pendingApplyAt: timestamp("pending_apply_at", { withTimezone: true }),
   previousSettings: text("previous_settings"),

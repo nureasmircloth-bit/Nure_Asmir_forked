@@ -32,6 +32,15 @@ export const SITE_IMAGE_SLOTS = [
     aspect: "1200 / 630",
     isMobile: false,
   },
+  {
+    slot: "atelier_photo",
+    label: "Photo in the “Tailoring for the few” section (end of home page)",
+    help: "A portrait photo of a suit or blazer. Leave it empty and the shop picks a dark blazer from your products by itself.",
+    size: "about 1200 × 1600 pixels (portrait 3:4)",
+    fallback: "/placeholder.webp",
+    aspect: "3 / 4",
+    isMobile: false,
+  },
 ] as const;
 export type SiteImageSlot = (typeof SITE_IMAGE_SLOTS)[number]["slot"];
 

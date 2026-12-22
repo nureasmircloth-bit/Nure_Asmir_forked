@@ -881,6 +881,9 @@ export type PublicSettings = {
   readyDeliveryText: string;
   bespokeDeliveryText: string;
   themeBottomBarColor: string;
+  atelierBgColor: string;
+  atelierTextColor: string;
+  atelierAccentColor: string;
   themeBottomBarTextColor: string;
   themeHeaderColor: string;
   themeHeaderTextColor: string;
@@ -979,6 +982,9 @@ export const getPublicSettings = cache(async (): Promise<PublicSettings> => {
     readyDeliveryText: row?.readyDeliveryText?.trim() || DEFAULT_READY_DELIVERY,
     bespokeDeliveryText: row?.bespokeDeliveryText?.trim() || DEFAULT_BESPOKE_DELIVERY,
     themeBottomBarColor: row?.themeBottomBarColor ?? "",
+    atelierBgColor: row?.atelierBgColor ?? "",
+    atelierTextColor: row?.atelierTextColor ?? "",
+    atelierAccentColor: row?.atelierAccentColor ?? "",
     themeBottomBarTextColor: row?.themeBottomBarTextColor ?? "",
     themeHeaderColor: row?.themeHeaderColor ?? "",
     themeHeaderTextColor: row?.themeHeaderTextColor ?? "",
