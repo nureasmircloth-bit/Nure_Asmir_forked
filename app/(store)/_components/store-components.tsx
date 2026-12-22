@@ -190,7 +190,7 @@ export function ProductCard({ product, priority = false, sizes, swipe = true }: 
 }
 
 /** Horizontal, snap-scrolling product row (the "New arrivals" carousel). */
-export function ProductRail({ products }: { products: CardProduct[] }) {
+export function ProductRail({ products, lazy = false }: { products: CardProduct[]; lazy?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState<"none" | "start" | "middle" | "end">("start");
 
@@ -219,7 +219,7 @@ export function ProductRail({ products }: { products: CardProduct[] }) {
       </button>
       <div className="rail" ref={ref} onScroll={onScroll}>
         {products.map((product, index) => (
-          <ProductCard key={product.slug} product={product} priority={index < 3} swipe={false} />
+          <ProductCard key={product.slug} product={product} priority={!lazy && index < 3} swipe={false} />
         ))}
       </div>
       <button type="button" className="rail-arrow rail-next" aria-label="Next products" disabled={edge === "end" || edge === "none"} onClick={() => scrollBy(1)}>

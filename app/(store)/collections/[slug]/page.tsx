@@ -123,7 +123,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             blurDataUrl={child.heroImageUrl ? child.heroBlurDataUrl : child.blurDataUrl}
             href={`/collections/${child.slug}`}
           />
-          <ProductRail products={items.map(toCard)} />
+          <ProductRail lazy products={items.map(toCard)} />
         </section>
       ))}
       {sections.length > 0 && <h2 className="csec-all-title">All {found.title}</h2>}
