@@ -114,7 +114,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           </nav>
         )}
       </header>
-      {sections.map(({ child, items }) => (
+      {sections.map(({ child, items }, index) => (
         <section key={child.id} className="csec" aria-label={child.name}>
           <CollectionSectionHead
             name={child.name}
@@ -122,6 +122,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
             imageUrl={child.heroImageUrl ?? child.imageUrl}
             blurDataUrl={child.heroImageUrl ? child.heroBlurDataUrl : child.blurDataUrl}
             href={`/collections/${child.slug}`}
+            priority={index === 0}
           />
           <ProductRail lazy products={items.map(toCard)} />
         </section>
