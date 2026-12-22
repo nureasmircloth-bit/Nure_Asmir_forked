@@ -5,7 +5,7 @@
 export function BespokeButton({
   href,
   title = "Design your bespoke",
-  note = "Chat with us on WhatsApp",
+  note = "",
   tone = "dark",
   onClick,
 }: {
@@ -24,7 +24,7 @@ export function BespokeButton({
       </span>
       <span className="bespoke-text">
         <strong>{title}</strong>
-        <small>{note}</small>
+        {note && <small>{note}</small>}
       </span>
     </a>
   );

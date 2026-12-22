@@ -11,7 +11,6 @@ import { Portal } from "../../_components/portal";
 import { SizeGuideLink } from "./size-guide";
 import { track } from "@/lib/analytics";
 import { whatsappMessageLink } from "@/lib/wa-link";
-import { BespokeButton } from "../../_components/bespoke-button";
 
 type Added = { variantId: string; variantName: string; price: number; inBag: number };
 
@@ -137,7 +136,6 @@ export function ProductPurchase({
   const choiceText = [colors.length > 1 ? `colour ${color}` : "", selected?.size ? `size ${selected.size}` : ""].filter(Boolean).join(", ");
   const askPrice = whatsappMessageLink(whatsappNumber, whatsappChatUrl, `Assalam o Alaikum. Could you tell me the price of ${product.name}${choiceText ? ` (${choiceText})` : ""}? ${productUrl}`);
   const askAbroad = whatsappMessageLink(whatsappNumber, whatsappChatUrl, `Assalam o Alaikum. I would like to order ${product.name}${choiceText ? ` (${choiceText})` : ""} from outside Pakistan. ${productUrl}`);
-  const askBespoke = whatsappMessageLink(whatsappNumber, whatsappChatUrl, `Assalam o Alaikum. I would like a bespoke piece from Nure Asmir, made to my measure, inspired by ${product.name}. ${productUrl}`);
   const blocked = allSoldOut || phase !== "idle" || (selected !== null && selected.available < 1);
 
   return (
@@ -246,9 +244,6 @@ export function ProductPurchase({
           )}
         </button>
         </>
-      )}
-      {!product.comingSoon && (
-        <BespokeButton href={askBespoke} tone="light" title="Make it bespoke" note="Message us about this piece" onClick={() => track("bespoke_click", { product: product.slug })} />
       )}
       {message && (
         <p className="purchase-message" role="alert">

@@ -22,15 +22,18 @@ export const metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
   // Only what this page shows is read: the newest dozen and the owner's featured picks, never the whole catalogue.
-  const [products, featuredProducts, campaignSlides, categories, discounts, settings] = await Promise.all([
+  const [products, featuredProducts, campaignSlides, categories, discounts, settings, blazers] = await Promise.all([
     getCatalogProducts({ newArrivalsOnly: true, limit: 12 }),
     getCatalogProducts({ featuredOnly: true, limit: 8 }),
     getCampaignSlides(),
     getActiveCategories().then((list) => topLevel(list).filter((entry) => entry.showOnHome)), // the cards are the top-level categories; the ones inside are reached from their page
     getCategoryDiscounts().catch(() => new Map<string, number>()),
     getPublicSettings(),
+    getCatalogProducts({ categorySlug: "blazers", limit: 12 }).catch(() => []),
   ]);
-  const bespokeLink = whatsappMessageLink(settings.whatsappNumber, settings.whatsappChatUrl, "Assalam o Alaikum. I would like a bespoke piece from Nure Asmir, made to my measure.");
+  // a dark piece from our own blazers (falls back to the first one) stands in the closing section
+  const atelierPiece = (() => { const list = blazers.map(toCard).filter((card) => card.imageUrl); return list.find((card) => /black|charcoal|navy|grey|dark/i.test(card.name)) ?? list[0]; })();
+  const bespokeLink = whatsappMessageLink(settings.whatsappNumber, settings.whatsappChatUrl, "Assalam o Alaikum. I would like to book a private fitting for a bespoke piece from Nure Asmir.");
 
   // `products` arrives newest-first. "New arrivals" is the newest dozen of the products the owner ticked as new arrivals (still inside their 30 days); "Featured" is whatever the
   // owner has ticked "Featured on homepage" in the admin panel (hidden if nothing is featured, so
@@ -92,11 +95,18 @@ export default async function Home() {
         </section>
       )}
 
-      <section className="bespoke-strip" aria-labelledby="bespoke-title">
-        <p className="bespoke-eyebrow">Bespoke</p>
-        <h2 id="bespoke-title">Your design, tailored to you</h2>
-        <p className="bespoke-lead">Choose the fabric, the cut and the details. Talk to our tailor directly and we will make it to your measure.</p>
-        <BespokeButton href={bespokeLink} />
+      <section className="atelier" aria-labelledby="atelier-title">
+        {atelierPiece?.imageUrl && (
+          <div className="atelier-media">
+            <Image src={atelierPiece.imageUrl} alt={atelierPiece.name} fill sizes="(max-width: 800px) 80vw, 34vw" {...(atelierPiece.blurDataUrl ? { placeholder: "blur" as const, blurDataURL: atelierPiece.blurDataUrl } : {})} />
+          </div>
+        )}
+        <div className="atelier-text">
+          <p className="atelier-eyebrow">By appointment</p>
+          <h2 id="atelier-title">Tailoring<br />for the few.</h2>
+          <p className="atelier-lead">Tell us the occasion. We will take care of the rest.</p>
+          <BespokeButton href={bespokeLink} title="Book a private fitting" />
+        </div>
       </section>
 
       <StoreFooter />
