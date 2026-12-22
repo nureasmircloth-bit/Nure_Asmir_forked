@@ -67,7 +67,7 @@ export function MobileTabBar() {
         {Icons.home}
         <span>Home</span>
       </Link>
-      <Link href="/shop" {...on(pathname === "/shop" || pathname.startsWith("/collections") || pathname.startsWith("/products"))}>
+      <Link href="/shop" {...on(pathname === "/shop" || pathname === "/new-arrivals" || pathname.startsWith("/collections") || pathname.startsWith("/products"))}>
         {Icons.shop}
         <span>Shop</span>
       </Link>

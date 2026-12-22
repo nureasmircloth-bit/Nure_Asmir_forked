@@ -15,7 +15,7 @@ import { CATALOG_PAGE_SIZE, countCatalogProducts, getActiveCategories, getCatalo
 export const revalidate = 600;
 
 export const metadata: Metadata = {
-  title: "Shop all — new arrivals",
+  title: "Shop all",
   description: "Shop the full Nure Asmir range: shalwar kameez, shirts, pants and leather accessories.",
   alternates: { canonical: "/shop" },
 };
@@ -27,8 +27,8 @@ export default async function ShopPage() {
     <main className="page-fade-in">
       <header className="listing-head">
         <Breadcrumbs trail={[{ name: "Shop" }]} path="/shop" />
-        <ProductListJsonLd name="New arrivals" path="/shop" products={products} />
-        <h1 className="page-title">New arrivals</h1>
+        <ProductListJsonLd name="Shop all" path="/shop" products={products} />
+        <h1 className="page-title">Shop all</h1>
         <UnavailableNotice />
       </header>
       <ShopGrid products={products.map(toCard)} total={total} categories={categories.map((category) => ({ slug: category.slug, name: category.name }))} />

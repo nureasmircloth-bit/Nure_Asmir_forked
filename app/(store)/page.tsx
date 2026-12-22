@@ -21,14 +21,14 @@ export const metadata = { alternates: { canonical: "/" } };
 export default async function Home() {
   // Only what this page shows is read: the newest dozen and the owner's featured picks, never the whole catalogue.
   const [products, featuredProducts, campaignSlides, categories, discounts] = await Promise.all([
-    getCatalogProducts({ limit: 12 }),
+    getCatalogProducts({ newArrivalsOnly: true, limit: 12 }),
     getCatalogProducts({ featuredOnly: true, limit: 8 }),
     getCampaignSlides(),
     getActiveCategories().then((list) => topLevel(list).filter((entry) => entry.showOnHome)), // the cards are the top-level categories; the ones inside are reached from their page
     getCategoryDiscounts().catch(() => new Map<string, number>()),
   ]);
 
-  // `products` arrives newest-first. "New arrivals" is the newest dozen; "Featured" is whatever the
+  // `products` arrives newest-first. "New arrivals" is the newest dozen of the products the owner ticked as new arrivals (still inside their 30 days); "Featured" is whatever the
   // owner has ticked "Featured on homepage" in the admin panel (hidden if nothing is featured, so
   // the page never repeats the same products twice in a row).
   const newArrivals = products.slice(0, 12).map(toCard);
@@ -70,7 +70,7 @@ export default async function Home() {
           <h2 className="section-title" id="new-title">New arrivals</h2>
           <ProductRail products={newArrivals} />
           <div className="rail-foot">
-            <Link href="/shop" className="text-link">
+            <Link href="/new-arrivals" className="text-link">
               View all <span aria-hidden="true">→</span>
             </Link>
           </div>

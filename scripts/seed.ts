@@ -276,6 +276,7 @@ async function seedProducts(categoryIds: Record<string, string>) {
           description: item.description,
           status: item.draft ? "draft" : "published",
           featured: item.featured ?? false,
+          newArrivalUntil: new Date(Date.now() + 30 * 86_400_000), // the sample catalogue starts as new arrivals
           badge: item.badge ?? null,
           primaryColour: item.color,
           gender: "male",

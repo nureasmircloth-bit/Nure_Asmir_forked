@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isNewArrivalNow, newArrivalExpiry } from "@/lib/new-arrival";
 import { runInBackground } from "@/lib/background";
 import { removeProductFromSearch, syncProductSearch } from "@/lib/search/algolia";
 import { asc, desc, eq } from "drizzle-orm";
@@ -43,6 +44,7 @@ const updateSchema = z.object({
   careInstructions: nullableString,
   status: statusEnum.optional(),
   featured: z.boolean().optional(),
+  newArrival: z.boolean().optional(),
   priceOnRequest: z.boolean().optional(),
   fulfilment: z.enum(["ready", "bespoke"]).optional(),
   badge: nullableString,
@@ -158,6 +160,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       ...(data.careInstructions !== undefined ? { careInstructions: data.careInstructions || null } : {}),
       ...(data.status !== undefined ? { status: data.status } : {}),
       ...(data.featured !== undefined ? { featured: data.featured } : {}),
+      // ticking starts 30 days from now; saving an already-ticked product again does not restart the 30 days
+      ...(data.newArrival !== undefined ? { newArrivalUntil: data.newArrival ? (isNewArrivalNow(existing.newArrivalUntil) ? existing.newArrivalUntil : newArrivalExpiry()) : null } : {}),
       ...(data.priceOnRequest !== undefined ? { priceOnRequest: data.priceOnRequest } : {}),
       ...(data.fulfilment !== undefined ? { fulfilment: data.fulfilment } : {}),
       ...(data.badge !== undefined ? { badge: data.badge || null } : {}),

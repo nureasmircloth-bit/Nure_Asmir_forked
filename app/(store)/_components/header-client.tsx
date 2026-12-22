@@ -246,7 +246,7 @@ export function HeaderClient({
         </div>
         <nav className="drawer-nav">
           <Link href="/" onClick={closeAll} className="drawer-nav-item">Home</Link>
-          <Link href="/shop" onClick={closeAll} className="drawer-nav-item">
+          <Link href="/new-arrivals" onClick={closeAll} className="drawer-nav-item">
             <span>New arrivals</span>
             <span className="drawer-new-pill">New</span>
           </Link>

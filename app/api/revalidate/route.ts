@@ -7,7 +7,7 @@ import { cacheKeyFor } from "@/lib/edge-page-cache";
 
 export const dynamic = "force-dynamic";
 
-const PUBLIC_PAGES = ["/", "/shop", "/about", "/contact", "/faq", "/policies/shipping", "/policies/returns", "/policies/privacy", "/policies/terms"];
+const PUBLIC_PAGES = ["/", "/shop", "/new-arrivals", "/about", "/contact", "/faq", "/policies/shipping", "/policies/returns", "/policies/privacy", "/policies/terms"];
 
 /**
  * Throws away the page copies (lib/edge-page-cache.ts) that the shop saved in THIS Cloudflare data centre, so a change made in the admin

@@ -30,12 +30,15 @@ export function ShopGrid({
   categories,
   scopeCategory,
   initialQuery = "",
+  newOnly = false,
 }: {
   products: CardProduct[];
   total?: number;
   categories?: Array<{ slug: string; name: string }>;
   scopeCategory?: string;
   initialQuery?: string;
+  /** The New arrivals page: only products ticked as new arrivals. */
+  newOnly?: boolean;
 }) {
   const showTabs = !!categories?.length;
   const { currency, format } = useCurrency();
@@ -70,6 +73,7 @@ export function ShopGrid({
     params.set("sort", order);
     params.set("page", String(pageNumber));
     if (q.trim()) params.set("q", q.trim());
+    if (newOnly) params.set("new", "1");
     const response = await fetch(`/api/catalog/page?${params.toString()}`);
     if (!response.ok) throw new Error(String(response.status));
     return (await response.json()) as Loaded;
