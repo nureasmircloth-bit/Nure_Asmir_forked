@@ -4,9 +4,11 @@ import Link from "next/link";
 import { ProductCard, ProductRail } from "./_components/store-components";
 import { StoreFooter } from "./_components/store-footer";
 import { CampaignCarousel } from "./_components/campaign-carousel";
-import { getActiveCategories, getCampaignSlides, getCatalogProducts, getCategoryDiscounts, toCard } from "@/lib/commerce";
+import { getActiveCategories, getPublicSettings, getCampaignSlides, getCatalogProducts, getCategoryDiscounts, toCard } from "@/lib/commerce";
 import { StoreJsonLd } from "./_components/store-jsonld";
 import { BRAND } from "@/lib/brand";
+import { BespokeButton } from "./_components/bespoke-button";
+import { whatsappMessageLink } from "@/lib/wa-link";
 
 // Short ISR window: a flash sale that goes live (or ends) shows up within about a minute. Orders are
 // always priced on the server regardless of what a cached page displays.
@@ -20,13 +22,15 @@ export const metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
   // Only what this page shows is read: the newest dozen and the owner's featured picks, never the whole catalogue.
-  const [products, featuredProducts, campaignSlides, categories, discounts] = await Promise.all([
+  const [products, featuredProducts, campaignSlides, categories, discounts, settings] = await Promise.all([
     getCatalogProducts({ newArrivalsOnly: true, limit: 12 }),
     getCatalogProducts({ featuredOnly: true, limit: 8 }),
     getCampaignSlides(),
     getActiveCategories().then((list) => topLevel(list).filter((entry) => entry.showOnHome)), // the cards are the top-level categories; the ones inside are reached from their page
     getCategoryDiscounts().catch(() => new Map<string, number>()),
+    getPublicSettings(),
   ]);
+  const bespokeLink = whatsappMessageLink(settings.whatsappNumber, settings.whatsappChatUrl, "Assalam o Alaikum. I would like a bespoke piece from Nure Asmir, made to my measure.");
 
   // `products` arrives newest-first. "New arrivals" is the newest dozen of the products the owner ticked as new arrivals (still inside their 30 days); "Featured" is whatever the
   // owner has ticked "Featured on homepage" in the admin panel (hidden if nothing is featured, so
@@ -87,6 +91,13 @@ export default async function Home() {
           </div>
         </section>
       )}
+
+      <section className="bespoke-strip" aria-labelledby="bespoke-title">
+        <p className="bespoke-eyebrow">Bespoke</p>
+        <h2 id="bespoke-title">Your design, tailored to you</h2>
+        <p className="bespoke-lead">Choose the fabric, the cut and the details. Talk to our tailor directly and we will make it to your measure.</p>
+        <BespokeButton href={bespokeLink} />
+      </section>
 
       <StoreFooter />
     </main>

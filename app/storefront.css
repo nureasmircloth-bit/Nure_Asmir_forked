@@ -852,3 +852,19 @@ p, .pcard-title { text-wrap: pretty; }
   .csec-media { aspect-ratio: 16 / 9; }
   .csec-text { padding: 20px 18px 24px; gap: 12px; }
 }
+
+/* Bespoke call to action: black with a thin gold edge, opens WhatsApp */
+.bespoke-button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 54px; padding: 10px 24px; border: 1px solid #b08d57; background: #111; color: #fff; text-decoration: none; transition: background-color .2s, color .2s, border-color .2s; }
+.bespoke-button:hover { background: #000; border-color: #d1b076; }
+.bespoke-mark { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #25d366; color: #fff; }
+.bespoke-text { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.bespoke-text strong { font-weight: 500; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; }
+.bespoke-text small { margin-top: 3px; font-size: 11px; letter-spacing: .06em; color: #cdb98f; }
+.bespoke-light { background: #fff; color: var(--ink, #111); }
+.bespoke-light:hover { background: #faf6ee; border-color: #8a6d3b; }
+.bespoke-light .bespoke-text small { color: #8a6d3b; }
+.purchase-block .bespoke-button { width: 100%; margin-top: 10px; }
+.bespoke-strip { margin: clamp(36px, 6vw, 72px) 3vw; padding: clamp(36px, 6vw, 64px) 20px; border: 1px solid var(--line, #e6e6e6); text-align: center; background: #fff; }
+.bespoke-eyebrow { margin: 0 0 12px; font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: #b08d57; }
+.bespoke-strip h2 { margin: 0 0 12px; font-family: var(--display, serif); font-weight: 400; font-size: clamp(26px, 3.4vw, 40px); }
+.bespoke-strip p.bespoke-lead { max-width: 460px; margin: 0 auto 24px; color: var(--muted); line-height: 1.8; font-size: 14px; }
