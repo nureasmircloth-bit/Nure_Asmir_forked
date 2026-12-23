@@ -22,6 +22,7 @@ Authorization: Bearer na_mcp_…
 | See products, sizes, prices, stock and categories | `search_products`, `get_product`, `list_categories`, `low_stock`, `products_waiting_for_pictures` |
 | See sales totals and order counts | `sales_summary` (totals only, no customer details) |
 | Add new products as hidden drafts | `prepare_products`, `create_products` |
+| Add pictures to products that wait for them | `add_waiting_pictures` |
 
 Only the owner can make tokens, at most 10 can be in use at once, and each token may make 60 requests a minute.
 
@@ -96,6 +97,7 @@ What happens:
 2. The assistant is told to show you the preview and ask. If you agree it calls `create_products` with the same rows and the **one-use confirmation** from the preview. The confirmation is random, belongs to that token and to exactly those rows, and works once for 30 minutes: so the preview cannot be skipped or reused, and if anything in the rows changed after the preview, nothing is saved. It cannot prove that a person read the preview: that is why everything is saved **hidden**, and nothing is on the website until you press Publish yourself.
 3. The products are saved **hidden** (drafts). Nothing is on the website yet.
 4. You add the pictures: **Products → Pictures for new products** (the Products page shows a notice while products wait). Drag all the pictures in at once: they are matched to the products by the file names written in the rows (capital letters and the file ending do not matter) and put on the right product and colour. A picture you do not have can be skipped (that is written to the activity log). Each picture is crossed off the waiting list by the same request that saves it, so a picture can never be saved yet still listed as missing.
+4b. **Or let the assistant add the pictures** (needs the tick “Add pictures to products that wait for them”). It looks at `products_waiting_for_pictures`, then calls `add_waiting_pictures` with the product and, for each waiting file name, the https address of the picture (JPG, PNG, WebP, AVIF or GIF, up to 8 MB, 8 pictures a call). Only file names that are on the waiting list are accepted, and the description, colour, main picture and order come from the waiting list, so nothing new can slip onto a product. Addresses must be https with a real public name (no IP addresses, no local or internal names, at most 3 redirects); the file must really be a picture. The picture is stored as sent, with no smaller copies (a Worker cannot resize), so send pictures already sized for the web (about 1200 to 2000 px). Every picture is written to the change history as the assistant’s. Hidden products stay hidden.
 5. Press **Publish** when a product has its pictures. **Publish all** publishes the ones that have pictures, except those the sheet marked “do not show yet” (publish those one by one).
 
 Price on request: a row with an empty price (or “On request”) becomes a product that shows “Price on request” on the shop. The preview lists those products (`productsWithoutPrice`) and the assistant must ask you about them before saving, so a forgotten price is caught.

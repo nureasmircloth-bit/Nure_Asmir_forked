@@ -5,13 +5,18 @@
 // What the confirmation does and does not do: it makes the preview impossible to skip or reuse, and ties the save to the previewed rows. It cannot prove that a person read the preview.
 // That is what the assistant is told to ask the owner, and in the end the owner's own Publish click is the approval: everything stays hidden until then.
 
-import { eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { pendingPictures, products } from "@/db/schema";
+import { pendingPictures, productImages, productVariants, products } from "@/db/schema";
+import { auditLogEntry } from "@/lib/admin/audit";
+import { runInBackground } from "@/lib/background";
+import { syncProductSearch } from "@/lib/search/algolia";
+import { newObjectKey, putObject } from "@/lib/storage";
+import { fetchPicture } from "./fetch-picture";
 import { createDrafts, shopProblems } from "@/lib/import/create-from-sheet";
 import { digestOf, MAX_PRODUCTS, previewOf, readRows } from "@/lib/import/sheet-rows";
 import { DAILY_LIMIT, issueConfirmation, redeemConfirmation, releaseQuota, reserveQuota } from "./guards";
-import { CREATE_INPUT, PREPARE_INPUT, WAITING_INPUT } from "./product-tool-schemas";
+import { ADD_PICTURES_INPUT, CREATE_INPUT, PREPARE_INPUT, WAITING_INPUT } from "./product-tool-schemas";
 import { ToolInputError, type ToolDef } from "./protocol";
 
 /** Where the owner drops the pictures (the admin site's own address, from the site settings). */
@@ -144,5 +149,77 @@ const waitingForPictures: ToolDef = {
   },
 };
 
+/**
+ * Tool: put pictures on a product from the waiting list. Only the file names the owner already agreed to (the ones in the rows that were previewed and confirmed) can be answered, so
+ * this adds nothing new to a product: the picture's description, colour, main-picture flag and order all come from the waiting entry. The pictures are downloaded from the https
+ * address given, checked as real pictures, and saved like the admin page saves them, except that no smaller copies are made here (a Worker cannot resize pictures): the original is
+ * kept and shown. A product that is hidden stays hidden: the owner still publishes.
+ */
+const addWaitingPictures: ToolDef = {
+  name: "add_waiting_pictures",
+  title: "Add pictures to a product",
+  description:
+    "Adds pictures to ONE product that is waiting for them. Use products_waiting_for_pictures first to see the exact file names; then give, for each file name, the https address of that picture (JPG, PNG, WebP, AVIF or GIF, up to 8 MB; up to 8 pictures per call). " +
+    "Only waiting file names are accepted, so this never adds a picture the owner did not expect. The description, colour, main picture and order come from the waiting list. Hidden products stay hidden: tell the owner to check and publish. " +
+    "The pictures are stored as they are (no smaller copies), so send pictures already sized for the web, about 1200 to 2000 px on the long side.",
+  scope: "products:pictures",
+  readOnly: false,
+  inputSchema: ADD_PICTURES_INPUT as unknown as Record<string, unknown>,
+  async run(args, ctx) {
+    const wanted = String(args.product ?? "").trim();
+    const list = Array.isArray(args.pictures) ? (args.pictures as Array<{ fileName?: unknown; url?: unknown }>) : [];
+    if (!wanted) throw new ToolInputError("“product” is required.");
+    if (list.length === 0 || list.length > 8) throw new ToolInputError("Send between 1 and 8 pictures per call.");
+    const matches = await db.select({ id: products.id, name: products.name, status: products.status }).from(products).where(sql`lower(${products.slug}) = ${wanted.toLowerCase()} or lower(${products.name}) = ${wanted.toLowerCase()}`).limit(2);
+    if (matches.length === 0) throw new ToolInputError(`No product is called “${wanted}”. Use the name or web address name shown by products_waiting_for_pictures.`);
+    if (matches.length > 1) throw new ToolInputError(`More than one product matches “${wanted}”. Use its web address name (slug).`);
+    const product = matches[0];
+    const waiting = await db.select().from(pendingPictures).where(eq(pendingPictures.productId, product.id)).orderBy(pendingPictures.sortOrder, pendingPictures.fileName);
+    if (waiting.length === 0) throw new ToolInputError(`“${product.name}” is not waiting for any pictures.`);
+    const sizes = await db.select({ id: productVariants.id, color: productVariants.color }).from(productVariants).where(and(eq(productVariants.productId, product.id), eq(productVariants.status, "active"))).orderBy(desc(productVariants.isDefault), productVariants.createdAt);
+
+    const results: Array<{ file: string; ok: boolean; message?: string }> = [];
+    const used = new Set<string>();
+    for (const item of list) {
+      const fileName = typeof item.fileName === "string" ? item.fileName.trim() : "";
+      const entry = waiting.find((row) => row.fileName.toLowerCase() === fileName.toLowerCase() && !used.has(row.id));
+      if (!entry) {
+        results.push({ file: fileName, ok: false, message: `Not on the waiting list for this product. Waiting: ${waiting.filter((row) => !used.has(row.id)).map((row) => row.fileName).join(", ") || "nothing"}.` });
+        continue;
+      }
+      used.add(entry.id);
+      try {
+        const { bytes, contentType } = await fetchPicture(String(item.url ?? ""));
+        const key = newObjectKey("products", contentType);
+        await putObject(key, bytes, contentType);
+        // A colour's pictures belong to that colour's first active size, looked up now (as the admin page does), so a size removed in the meantime never leaves a picture pointing at nothing.
+        const variantId = entry.color ? (sizes.find((size) => size.color === entry.color)?.id ?? null) : null;
+        if (entry.isPrimary) await db.update(productImages).set({ isPrimary: false }).where(eq(productImages.productId, product.id));
+        const [row] = await db.insert(productImages).values({ productId: product.id, variantId, r2Key: key, altText: entry.altText, contentType, byteSize: bytes.byteLength, sortOrder: entry.sortOrder, isPrimary: entry.isPrimary }).returning({ id: productImages.id });
+        await db.delete(pendingPictures).where(and(eq(pendingPictures.id, entry.id), eq(pendingPictures.productId, product.id)));
+        await auditLogEntry({ actorEmail: `AI assistant: ${ctx.label}`, action: "image.create", entityType: "product", entityId: product.id, detail: { imageId: row.id, altText: entry.altText, fromWaitingList: entry.id, file: entry.fileName, token: ctx.label }, source: `ai: ${ctx.label}` }).catch((error) => console.error("mcp picture history entry failed", error));
+        results.push({ file: entry.fileName, ok: true });
+      } catch (error) {
+        if (!(error instanceof ToolInputError)) console.error("mcp picture failed", error);
+        results.push({ file: entry.fileName, ok: false, message: error instanceof ToolInputError ? error.message : "The picture could not be saved. Nothing was changed for it; try again." });
+      }
+    }
+    const added = results.filter((result) => result.ok).length;
+    if (added) runInBackground(syncProductSearch(product.id), "syncProductSearch");
+    const stillWaiting = waiting.length - added;
+    return {
+      product: product.name,
+      status: product.status,
+      added,
+      failed: results.length - added,
+      results,
+      stillWaiting,
+      next: added
+        ? `${added} picture${added === 1 ? "" : "s"} added to “${product.name}”. ${stillWaiting ? `${stillWaiting} more still wait. ` : "Nothing more is waiting. "}${product.status === "published" ? "It is already on the website; the pictures show within about ten minutes." : "It is still hidden: tell the owner to check it in the admin and publish it."}`
+        : "No picture was added; see the messages.",
+    };
+  },
+};
+
 /** The tools that add products, in the order they are used. */
-export const productTools: ToolDef[] = [prepareProducts, createProducts, waitingForPictures];
+export const productTools: ToolDef[] = [prepareProducts, createProducts, waitingForPictures, addWaitingPictures];

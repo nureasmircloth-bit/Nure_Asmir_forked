@@ -32,3 +32,28 @@ export const WAITING_INPUT = {
   properties: { page: { type: "integer", minimum: 1, maximum: 1000, description: "Which page of products (20 on a page). Default 1. The answer says when there is a next page." } },
   additionalProperties: false,
 } as const;
+
+/** Pictures for one product that waits for them: each is a waiting file name and the address to download it from. */
+export const ADD_PICTURES_INPUT = {
+  type: "object",
+  properties: {
+    product: { type: "string", minLength: 1, maxLength: 200, description: "The product's name or its web address name (slug), as products_waiting_for_pictures shows it." },
+    pictures: {
+      type: "array",
+      minItems: 1,
+      maxItems: 8,
+      description: "Up to 8 pictures per call. Each one answers a file name that products_waiting_for_pictures lists for this product.",
+      items: {
+        type: "object",
+        properties: {
+          fileName: { type: "string", minLength: 1, maxLength: 200, description: "One of the waiting file names for this product, exactly as listed." },
+          url: { type: "string", minLength: 8, maxLength: 2000, description: "https address of the picture (JPG, PNG, WebP, AVIF or GIF, at most 8 MB)." },
+        },
+        required: ["fileName", "url"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["product", "pictures"],
+  additionalProperties: false,
+} as const;
