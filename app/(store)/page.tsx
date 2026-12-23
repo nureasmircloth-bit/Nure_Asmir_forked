@@ -4,9 +4,13 @@ import Link from "next/link";
 import { ProductCard, ProductRail } from "./_components/store-components";
 import { StoreFooter } from "./_components/store-footer";
 import { CampaignCarousel } from "./_components/campaign-carousel";
-import { getActiveCategories, getCampaignSlides, getCatalogProducts, getCategoryDiscounts, toCard } from "@/lib/commerce";
+import { getActiveCategories, getPublicSettings, getCampaignSlides, getCatalogProducts, getCategoryDiscounts, toCard } from "@/lib/commerce";
 import { StoreJsonLd } from "./_components/store-jsonld";
 import { BRAND } from "@/lib/brand";
+import { BespokeButton } from "./_components/bespoke-button";
+import { whatsappMessageLink } from "@/lib/wa-link";
+import { getSiteImages } from "@/lib/site-images";
+import { contrastRatio, isHexColor, luminance } from "@/lib/theme-chrome";
 
 // Short ISR window: a flash sale that goes live (or ends) shows up within about a minute. Orders are
 // always priced on the server regardless of what a cached page displays.
@@ -20,13 +24,27 @@ export const metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
   // Only what this page shows is read: the newest dozen and the owner's featured picks, never the whole catalogue.
-  const [products, featuredProducts, campaignSlides, categories, discounts] = await Promise.all([
+  const [products, featuredProducts, campaignSlides, categories, discounts, settings, blazers, siteImages] = await Promise.all([
     getCatalogProducts({ newArrivalsOnly: true, limit: 12 }),
     getCatalogProducts({ featuredOnly: true, limit: 8 }),
     getCampaignSlides(),
     getActiveCategories().then((list) => topLevel(list).filter((entry) => entry.showOnHome)), // the cards are the top-level categories; the ones inside are reached from their page
     getCategoryDiscounts().catch(() => new Map<string, number>()),
+    getPublicSettings(),
+    getCatalogProducts({ categorySlug: "blazers", limit: 12 }).catch(() => []),
+    getSiteImages(),
   ]);
+  // a dark piece from our own blazers (falls back to the first one) stands in the closing section
+  const atelierPiece = (() => { const list = blazers.map(toCard).filter((card) => card.imageUrl); return list.find((card) => /black.*textured.*notch/i.test(card.name)) ?? list.find((card) => /black|charcoal|navy|grey|dark/i.test(card.name)) ?? list[0]; })();
+  // the owner can upload their own photo and pick the colours (Admin → Website pictures); words that cannot be read on the chosen background are replaced
+  const atelierPhoto = siteImages.atelier_photo;
+  const atelierBg = isHexColor(settings.atelierBgColor) ? settings.atelierBgColor : "";
+  const atelierBase = atelierBg || "#0a0806";
+  const readable = (colour: string, need: number, fallback: string) => (isHexColor(colour) && contrastRatio(colour, atelierBase) >= need ? colour : fallback);
+  const atelierInk = readable(settings.atelierTextColor, 4.5, luminance(atelierBase) < 0.4 ? "#f6efe4" : "#1a1a1a");
+  const atelierGold = readable(settings.atelierAccentColor, 3, atelierBg ? atelierInk : "#b08d57");
+  const atelierStyle = { "--at-bg": atelierBase, "--at-text": atelierInk, "--at-accent": atelierGold, ...(atelierBg ? { background: atelierBg } : {}) } as React.CSSProperties;
+  const bespokeLink = whatsappMessageLink(settings.whatsappNumber, settings.whatsappChatUrl, "Assalam o Alaikum. I would like to book a private fitting for a bespoke piece from Nure Asmir.");
 
   // `products` arrives newest-first. "New arrivals" is the newest dozen of the products the owner ticked as new arrivals (still inside their 30 days); "Featured" is whatever the
   // owner has ticked "Featured on homepage" in the admin panel (hidden if nothing is featured, so
@@ -87,6 +105,20 @@ export default async function Home() {
           </div>
         </section>
       )}
+
+      <section className="atelier" aria-labelledby="atelier-title" style={atelierStyle}>
+        {(atelierPhoto?.url || atelierPiece?.imageUrl) && (
+          <div className="atelier-media">
+            <Image src={atelierPhoto?.url ?? atelierPiece!.imageUrl!} alt={atelierPhoto ? atelierPhoto.alt : atelierPiece!.name} fill sizes="(max-width: 800px) 100vw, 62vw" {...((atelierPhoto ? atelierPhoto.blurDataUrl : atelierPiece?.blurDataUrl) ? { placeholder: "blur" as const, blurDataURL: (atelierPhoto ? atelierPhoto.blurDataUrl : atelierPiece?.blurDataUrl) as string } : {})} />
+          </div>
+        )}
+        <div className="atelier-text">
+          <p className="atelier-eyebrow">By appointment</p>
+          <h2 id="atelier-title">Tailoring<br />for the few.</h2>
+          <p className="atelier-lead">Tell us the occasion. We will take care of the rest.</p>
+          <BespokeButton href={bespokeLink} title="Book a private fitting" />
+        </div>
+      </section>
 
       <StoreFooter />
     </main>
