@@ -24,7 +24,7 @@ export const metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
   // Only what this page shows is read: the newest dozen and the owner's featured picks, never the whole catalogue.
-  const [products, featuredProducts, campaignSlides, categories, discounts, settings, blazers, siteImages] = await Promise.all([
+  const [products, featuredProducts, campaignSlides, categories, discounts, settings, blazers, suits, siteImages] = await Promise.all([
     getCatalogProducts({ newArrivalsOnly: true, limit: 12 }),
     getCatalogProducts({ featuredOnly: true, limit: 8 }),
     getCampaignSlides(),
@@ -32,10 +32,12 @@ export default async function Home() {
     getCategoryDiscounts().catch(() => new Map<string, number>()),
     getPublicSettings(),
     getCatalogProducts({ categorySlug: "blazers", limit: 12 }).catch(() => []),
+    getCatalogProducts({ categorySlug: "western-suits", limit: 24 }).catch(() => []),
     getSiteImages(),
   ]);
-  // a dark piece from our own blazers (falls back to the first one) stands in the closing section
-  const atelierPiece = (() => { const list = blazers.map(toCard).filter((card) => card.imageUrl); return list.find((card) => /black.*textured.*notch/i.test(card.name)) ?? list.find((card) => /black|charcoal|navy|grey|dark/i.test(card.name)) ?? list[0]; })();
+  // the client picked the blue studio photograph (the green double-breasted suit) for laptop and phone; if that suit is ever removed, a dark blazer stands in
+  const greenSuit = suits.map(toCard).find((card) => card.imageUrl && /green.*peak.*double/i.test(card.name));
+  const atelierPiece = greenSuit ?? (() => { const list = blazers.map(toCard).filter((card) => card.imageUrl); return list.find((card) => /black.*textured.*notch/i.test(card.name)) ?? list.find((card) => /black|charcoal|navy|grey|dark/i.test(card.name)) ?? list[0]; })();
   // the owner can upload their own photo and pick the colours (Admin → Website pictures); words that cannot be read on the chosen background are replaced
   const atelierPhoto = siteImages.atelier_photo;
   const atelierBg = isHexColor(settings.atelierBgColor) ? settings.atelierBgColor : "";
@@ -109,7 +111,7 @@ export default async function Home() {
       <section className="atelier" aria-labelledby="atelier-title" style={atelierStyle}>
         {(atelierPhoto?.url || atelierPiece?.imageUrl) && (
           <div className="atelier-media">
-            <Image src={atelierPhoto?.url ?? atelierPiece!.imageUrl!} alt={atelierPhoto ? atelierPhoto.alt : atelierPiece!.name} fill sizes="(max-width: 800px) 100vw, 62vw" {...((atelierPhoto ? atelierPhoto.blurDataUrl : atelierPiece?.blurDataUrl) ? { placeholder: "blur" as const, blurDataURL: (atelierPhoto ? atelierPhoto.blurDataUrl : atelierPiece?.blurDataUrl) as string } : {})} />
+            <Image src={atelierPhoto?.url ?? atelierPiece!.imageUrl!} alt={atelierPhoto ? atelierPhoto.alt : atelierPiece!.name} fill sizes="(max-width: 800px) 100vw, 62vw" style={!atelierPhoto && greenSuit ? { objectPosition: "50% 30%" } : undefined} {...((atelierPhoto ? atelierPhoto.blurDataUrl : atelierPiece?.blurDataUrl) ? { placeholder: "blur" as const, blurDataURL: (atelierPhoto ? atelierPhoto.blurDataUrl : atelierPiece?.blurDataUrl) as string } : {})} />
           </div>
         )}
         <div className="atelier-text">
