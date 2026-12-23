@@ -97,6 +97,17 @@ export async function StoreFooter() {
             Admin
           </a>
         </div>
+        <p className="footer-credit">
+          <span>
+            Website built by <strong>Muhammad Tayyab</strong>
+          </span>
+          <span>
+            <a href="mailto:muhammadtayyab35201@gmail.com">muhammadtayyab35201@gmail.com</a>
+          </span>
+          <span>
+            Owner: <strong>Mohsin Raza Aujla</strong>
+          </span>
+        </p>
       </footer>
     </>
   );
