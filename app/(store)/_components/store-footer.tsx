@@ -45,17 +45,19 @@ export async function StoreFooter() {
             </div>
           </div>
           <div className="footer-links">
-            <div>
+            <div className="f-shop">
               <h3>Shop</h3>
-              <Link href="/new-arrivals">New arrivals</Link>
-              <Link href="/shop">Shop all</Link>
-              {categories.map((category) => (
-                <Link key={category.slug} href={`/collections/${category.slug}`}>
-                  {category.name}
-                </Link>
-              ))}
+              <div className="f-list">
+                <Link href="/new-arrivals">New arrivals</Link>
+                <Link href="/shop">Shop all</Link>
+                {categories.map((category) => (
+                  <Link key={category.slug} href={`/collections/${category.slug}`}>
+                    {category.name}
+                  </Link>
+                ))}
+              </div>
             </div>
-            <div>
+            <div className="f-care">
               <h3>Customer care</h3>
               <Link href="/track-order">Track your order</Link>
               <Link href="/faq">FAQ</Link>
@@ -64,7 +66,7 @@ export async function StoreFooter() {
               <Link href="/contact">Contact us</Link>
             </div>
             {locations.length > 0 && (
-              <div>
+              <div className="f-visit">
                 <h3>Visit us</h3>
                 {locations.map((shop) => (
                   <Link key={shop.id} href="/contact">
@@ -75,7 +77,7 @@ export async function StoreFooter() {
                 ))}
               </div>
             )}
-            <div>
+            <div className="f-company">
               <h3>Company</h3>
               <Link href="/about">Our story</Link>
               <Link href="/policies/privacy">Privacy policy</Link>

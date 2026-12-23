@@ -332,9 +332,13 @@
   .section-heading { display: block; }
   .section-heading > p { width: 100%; margin-top: 16px; }
   .footer-links { grid-template-columns: 1fr 1fr; }
-  .footer-links > div:first-child, .footer-links > div:last-child { grid-column: 1 / -1; column-count: 2; column-gap: 24px; }
-  .footer-links > div:first-child h3, .footer-links > div:last-child h3 { column-span: all; }
-  .footer-links > div:first-child a, .footer-links > div:last-child a { break-inside: avoid; }
+  /* phone: Shop spans the width in two columns; Customer care sits on the left, Visit us and Company stack on the right so no gap is left */
+  .footer-links { column-gap: 24px; row-gap: 26px; }
+  .footer-links .f-shop { grid-column: 1 / -1; }
+  .footer-links .f-list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .footer-links .f-care { grid-column: 1; grid-row: span 2; }
+  .footer-links .f-visit, .footer-links .f-company { grid-column: 2; }
+  .footer-links .f-company a, .footer-links .f-visit a { overflow-wrap: anywhere; }
   .shop-toolbar { align-items: stretch; flex-direction: column; gap: 0; min-height: auto; border-bottom: 0; padding-bottom: 0; }
   .filter-tabs { width: 100%; border-bottom: 1px solid var(--line); padding-bottom: 0; }
   .filter-tabs button { padding: 14px 0; }
