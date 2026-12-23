@@ -35,11 +35,11 @@ export default async function Home() {
     getSiteImages(),
   ]);
   // a dark piece from our own blazers (falls back to the first one) stands in the closing section
-  const atelierPiece = (() => { const list = blazers.map(toCard).filter((card) => card.imageUrl); return list.find((card) => /black.*peak/i.test(card.name)) ?? list.find((card) => /black|charcoal|navy|grey|dark/i.test(card.name)) ?? list[0]; })();
+  const atelierPiece = (() => { const list = blazers.map(toCard).filter((card) => card.imageUrl); return list.find((card) => /black.*textured.*notch/i.test(card.name)) ?? list.find((card) => /black|charcoal|navy|grey|dark/i.test(card.name)) ?? list[0]; })();
   // the owner can upload their own photo and pick the colours (Admin → Website pictures); words that cannot be read on the chosen background are replaced
   const atelierPhoto = siteImages.atelier_photo;
   const atelierBg = isHexColor(settings.atelierBgColor) ? settings.atelierBgColor : "";
-  const atelierBase = atelierBg || "#14100b";
+  const atelierBase = atelierBg || "#0a0806";
   const readable = (colour: string, need: number, fallback: string) => (isHexColor(colour) && contrastRatio(colour, atelierBase) >= need ? colour : fallback);
   const atelierInk = readable(settings.atelierTextColor, 4.5, luminance(atelierBase) < 0.4 ? "#f6efe4" : "#1a1a1a");
   const atelierGold = readable(settings.atelierAccentColor, 3, atelierBg ? atelierInk : "#b08d57");
@@ -109,7 +109,7 @@ export default async function Home() {
       <section className="atelier" aria-labelledby="atelier-title" style={atelierStyle}>
         {(atelierPhoto?.url || atelierPiece?.imageUrl) && (
           <div className="atelier-media">
-            <Image src={atelierPhoto?.url ?? atelierPiece!.imageUrl!} alt={atelierPhoto ? atelierPhoto.alt : atelierPiece!.name} fill sizes="(max-width: 800px) 80vw, 34vw" {...((atelierPhoto ? atelierPhoto.blurDataUrl : atelierPiece?.blurDataUrl) ? { placeholder: "blur" as const, blurDataURL: (atelierPhoto ? atelierPhoto.blurDataUrl : atelierPiece?.blurDataUrl) as string } : {})} />
+            <Image src={atelierPhoto?.url ?? atelierPiece!.imageUrl!} alt={atelierPhoto ? atelierPhoto.alt : atelierPiece!.name} fill sizes="(max-width: 800px) 100vw, 62vw" {...((atelierPhoto ? atelierPhoto.blurDataUrl : atelierPiece?.blurDataUrl) ? { placeholder: "blur" as const, blurDataURL: (atelierPhoto ? atelierPhoto.blurDataUrl : atelierPiece?.blurDataUrl) as string } : {})} />
           </div>
         )}
         <div className="atelier-text">

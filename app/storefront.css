@@ -863,14 +863,17 @@ p, .pcard-title { text-wrap: pretty; }
 .bespoke-light { background: #fff; color: var(--ink, #111); }
 .bespoke-light:hover { background: #faf6ee; border-color: #8a6d3b; }
 .bespoke-light .bespoke-text small { color: #8a6d3b; }
-.atelier { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: clamp(24px, 6vw, 96px); margin-top: clamp(36px, 6vw, 72px); padding: clamp(40px, 7vw, 96px) clamp(20px, 8vw, 140px); background: radial-gradient(ellipse at 20% 40%, #3a2a19 0%, #14100b 45%, #0a0806 100%); color: var(--at-text, #f3ece0); border-top: 1px solid color-mix(in srgb, var(--at-accent, #b08d57) 35%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--at-accent, #b08d57) 35%, transparent); }
-.atelier-media { position: relative; justify-self: end; width: min(100%, 380px); aspect-ratio: 3 / 4; overflow: hidden; background: #14100b; }
-.atelier-media img { object-fit: cover; object-position: top; opacity: .92; }
-.atelier-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 8, 6, 0) 55%, color-mix(in srgb, var(--at-bg, #0a0806) 85%, transparent) 100%); pointer-events: none; }
+.atelier { position: relative; display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; min-height: clamp(460px, 44vw, 600px); margin-top: clamp(36px, 6vw, 72px); overflow: hidden; background: radial-gradient(ellipse at 20% 40%, #3a2a19 0%, #14100b 45%, #0a0806 100%); color: var(--at-text, #f3ece0); border-top: 1px solid var(--at-accent, #b08d57); border-bottom: 1px solid color-mix(in srgb, var(--at-accent, #b08d57) 35%, transparent); }
+.atelier-media { position: absolute; inset: 0 38% 0 0; overflow: hidden; background: #0a0806; }
+.atelier-media img { object-fit: cover; object-position: 50% 15%; animation: atelier-zoom 22s ease-in-out infinite alternate; }
+@keyframes atelier-zoom { to { transform: scale(1.07); } }
+@media (prefers-reduced-motion: reduce) { .atelier-media img { animation: none; } }
+.atelier-media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 45%, var(--at-bg, #0a0806) 100%), linear-gradient(0deg, color-mix(in srgb, var(--at-bg, #0a0806) 55%, transparent), transparent 35%); pointer-events: none; }
+.atelier-text { grid-column: 2; position: relative; padding: 60px clamp(24px, 5vw, 70px) 60px 0; }
 .atelier-eyebrow { margin: 0 0 18px; font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--at-accent, #b08d57); }
 .atelier h2 { margin: 0 0 24px; font-family: var(--display, serif); font-weight: 300; font-size: clamp(38px, 5.4vw, 72px); line-height: 1.08; color: var(--at-text, #f6efe4); }
 .atelier-lead { margin: 0 0 32px; max-width: 420px; color: var(--at-text, #d8cdbb); opacity: .88; line-height: 1.8; font-size: 15px; }
 .atelier .bespoke-button { background: transparent; color: var(--at-text, #fff); border-color: var(--at-accent, #b08d57); }
 .atelier .bespoke-button:hover { background: color-mix(in srgb, var(--at-accent, #b08d57) 16%, transparent); }
 .atelier .bespoke-mark { display: none; }
-@media (max-width: 800px) { .atelier { grid-template-columns: 1fr; text-align: left; } .atelier-media { justify-self: center; width: min(80%, 320px); } }
+@media (max-width: 800px) { .atelier { display: block; min-height: 0; } .atelier-media { position: relative; inset: auto; height: 360px; } .atelier-media::after { background: linear-gradient(0deg, var(--at-bg, #0a0806) 0, transparent 55%); } .atelier-text { position: relative; padding: 0 22px 40px; margin-top: -70px; } .atelier-lead { max-width: none; } }
