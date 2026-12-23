@@ -15,7 +15,7 @@ const MAX_PROOF_BYTES = 8 * 1024 * 1024; // 8MB
 
 export type FileValidationResult = { ok: true } | { ok: false; error: string };
 
-function sniffImageMime(bytes: Uint8Array): string | null {
+export function sniffImageMime(bytes: Uint8Array): string | null {
   for (const sig of IMAGE_SIGNATURES) {
     const offset = sig.offset ?? 0;
     if (bytes.length < offset + sig.bytes.length) continue;
