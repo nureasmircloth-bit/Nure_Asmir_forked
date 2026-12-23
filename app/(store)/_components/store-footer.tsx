@@ -99,13 +99,10 @@ export async function StoreFooter() {
         </div>
         <p className="footer-credit">
           <span>
-            Website built by <strong>Muhammad Tayyab</strong>
+            Website built by <strong>Muhammad Tayyab</strong> &amp; <strong>Mohsin Raza Aujla</strong>
           </span>
           <span>
-            <a href="mailto:muhammadtayyab35201@gmail.com">muhammadtayyab35201@gmail.com</a>
-          </span>
-          <span>
-            Owner: <strong>Mohsin Raza Aujla</strong>
+            Developers · <a href="mailto:muhammadtayyab35201@gmail.com">muhammadtayyab35201@gmail.com</a>
           </span>
         </p>
       </footer>
