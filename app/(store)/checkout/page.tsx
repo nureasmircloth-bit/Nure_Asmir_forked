@@ -1,6 +1,5 @@
 "use client";
 import { InternationalNotice } from "../_components/international-notice";
-import { LocationPicker, type PickedPlace } from "@/components/location-picker";
 
 import Link from "next/link";
 import Script from "next/script";
@@ -67,12 +66,11 @@ export default function CheckoutPage() {
   const [abroad, setAbroad] = useState(false);
   const [zones, setZones] = useState<Zone[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
-  // The delivery area is DERIVED, not stored in several places: a place the shopper picked (GPS, search, map) chooses its area, an area they
+  // The delivery area is DERIVED, not stored in several places: the city and province the shopper types choose the area, an area they
   // choose by hand always wins, and otherwise the first area is used. Whatever order things load in, the answer is the same.
   const [manualZone, setManualZone] = useState("");
-  const [picked, setPicked] = useState<PickedPlace | null>(null);
+  const [city, setCity] = useState("");
   const [province, setProvince] = useState("");
-  const [pin, setPin] = useState<{ lat: number; lon: number } | null>(null);
   const [payment, setPayment] = useState<"cod" | "bank_deposit">("cod");
   const [busy, setBusy] = useState(false);
   const submitLock = useRef(false);
@@ -246,7 +244,7 @@ export default function CheckoutPage() {
   }, []);
 
   const subtotal = useMemo(() => items.reduce((sum, item) => sum + item.price * item.quantity, 0), [items]);
-  const placeZone = useMemo(() => (picked ? matchZone(zones, picked.city, picked.province) : null), [zones, picked]);
+  const placeZone = useMemo(() => (city.trim() || province ? matchZone(zones, city, province) : null), [zones, city, province]);
   const zoneId = manualZone || placeZone?.id || zones[0]?.id || "";
   const locationNote = !manualZone && placeZone ? `Delivery area set to ${placeZone.name}.` : "";
   const zone = zones.find((item) => item.id === zoneId);
@@ -262,22 +260,6 @@ export default function CheckoutPage() {
   const bankOn = Boolean(settings?.bankDepositEnabled);
   const hint = freeDeliveryHint(subtotal, Number(settings?.freeDeliveryThreshold ?? 0));
 
-  // Picking a place (GPS, search or the map) fills in the address, city and province and chooses the matching delivery area.
-  function placePicked(place: PickedPlace) {
-    const fill = (selector: string, text: string) => {
-      const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
-      if (field && text) {
-        field.value = text;
-        field.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-    };
-    fill('textarea[name="address"]', place.address);
-    fill('input[name="city"]', place.city);
-    if (place.province) setProvince(place.province);
-    setPin({ lat: place.lat, lon: place.lon });
-    setPicked(place);
-    setManualZone(""); // a new place chooses its own area again
-  }
   const total = Math.max(0, subtotal + delivery - (coupon?.discount ?? 0));
 
   async function applyCoupon(code: string, silent = false) {
@@ -352,8 +334,6 @@ export default function CheckoutPage() {
           ...values,
           zoneId,
           paymentMethod: bankOn ? payment : "cod",
-          latitude: pin?.lat,
-          longitude: pin?.lon,
           couponCode: coupon?.code,
           otpToken,
           items: items.map(({ variantId, quantity }) => ({ variantId, quantity })),
@@ -634,14 +614,13 @@ export default function CheckoutPage() {
               <fieldset>
                 <legend>02 · Delivery address</legend>
                 <div className="checkout-grid">
-                  <LocationPicker onPick={placePicked} />
                   <label className="field-wide">
                     <span>Complete address *</span>
                     <textarea required name="address" rows={3} autoComplete="street-address" />
                   </label>
                   <label>
                     <span>City *</span>
-                    <input required name="city" autoComplete="address-level2" />
+                    <input required name="city" autoComplete="address-level2" onChange={(event) => setCity(event.target.value)} />
                   </label>
                   <label>
                     <span>Province *</span>

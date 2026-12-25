@@ -1,9 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { BASE, cleanOrders, setBankDeposit, sql, variantBySku, warmUp } from "../support/helpers";
-import { makePng, noHorizontalOverflow, seedCart, watchErrors } from "../support/ui";
+import { noHorizontalOverflow, seedCart, watchErrors } from "../support/ui";
 
 const SKU = "NA-TE-SAS-M";
-const LAHORE = { label: "Park Lane Tower, Tufail Road, Cantt, Lahore, Punjab", address: "Park Lane Tower, Tufail Road", city: "Lahore", province: "Punjab", lat: 31.5204, lon: 74.3587 };
 
 test.describe("storefront overhaul", () => {
   test.skip(({ browserName, isMobile }) => browserName !== "chromium" || isMobile, "desktop Chromium is the reference browser; a phone-sized run is below");
@@ -113,73 +112,17 @@ test.describe("storefront overhaul", () => {
       expect(await sql`select 1 from orders where customer_name = 'E2E No Province'`).toHaveLength(0);
     });
 
-    test("'Use my current location' asks permission, then fills in address, city, province and the right delivery area – and the pin is saved with the order", async ({ page, context }) => {
-      await context.grantPermissions(["geolocation"]);
-      await context.setGeolocation({ latitude: 31.5204, longitude: 74.3587 });
-      let asked = 0;
-      await page.route("**/api/geo/reverse*", (route) => {
-        asked += 1;
-        return route.fulfill({ json: { result: LAHORE } });
-      });
+    test("the address is one plain box (no map, no location buttons), and typing the city and province picks the delivery area", async ({ page }) => {
       await openCheckout(page);
-      await page.getByRole("button", { name: "Use my current location" }).click();
-      await expect(page.locator('textarea[name="address"]')).toHaveValue(/Park Lane Tower/);
-      await expect(page.locator('input[name="city"]')).toHaveValue("Lahore");
-      await expect(page.getByRole("combobox", { name: "Province" })).toContainText("Punjab");
+      await expect(page.getByRole("button", { name: /Use my current location|Pick on the map/ })).toHaveCount(0);
+      expect(await page.locator(".leaflet-container").count()).toBe(0);
+      await expect(page.locator('textarea[name="address"]')).toBeVisible();
+      await page.locator('textarea[name="address"]').fill("Park Lane Tower, Tufail Road, Cantt");
+      await page.locator('input[name="city"]').fill("Lahore");
+      await page.getByRole("combobox", { name: "Province" }).click();
+      await page.getByRole("option", { name: "Punjab" }).click();
       await expect(page.getByRole("combobox", { name: "Delivery zone" })).toContainText("Lahore & Islamabad");
-      await expect(page.getByText(/Location set/)).toBeVisible();
       await expect(page.getByText("Delivery area set to Lahore & Islamabad")).toBeVisible();
-      expect(asked).toBe(1);
-
-      await page.locator('input[name="customerName"]').fill("E2E GPS Buyer");
-      await page.locator('input[name="customerPhone"]').fill("+923001234567");
-      await page.getByRole("button", { name: /Place order/ }).click();
-      await expect(page.getByRole("heading", { name: /Thank you/ })).toBeVisible({ timeout: 30_000 });
-      const [row] = (await sql`select delivery_latitude as lat, delivery_longitude as lon, city, province from orders where customer_name = 'E2E GPS Buyer'`) as Array<{ lat: number; lon: number; city: string; province: string }>;
-      expect(row).toEqual({ lat: 31.5204, lon: 74.3587, city: "Lahore", province: "Punjab" });
-    });
-
-    test("location trouble is explained in plain words and never blocks typing the address by hand", async ({ page, context }) => {
-      await openCheckout(page);
-      // 1. permission refused
-      await context.clearPermissions();
-      await page.getByRole("button", { name: "Use my current location" }).click();
-      await expect(page.getByRole("alert").filter({ hasText: /blocked|could not find|allow/i })).toBeVisible({ timeout: 20_000 });
-      // 2. a place outside Pakistan
-      await context.grantPermissions(["geolocation"]);
-      await context.setGeolocation({ latitude: 51.5074, longitude: -0.1278 });
-      await page.getByRole("button", { name: "Use my current location" }).click();
-      await expect(page.getByRole("alert").filter({ hasText: /outside Pakistan/i })).toBeVisible({ timeout: 20_000 });
-      // 3. the map service is down
-      await context.setGeolocation({ latitude: 31.5204, longitude: 74.3587 });
-      await page.route("**/api/geo/reverse*", (route) => route.fulfill({ json: { unavailable: true } }));
-      await page.getByRole("button", { name: "Use my current location" }).click();
-      await expect(page.getByRole("alert").filter({ hasText: /could not turn it into an address/i })).toBeVisible({ timeout: 20_000 });
-      // the form still works by hand
-      await page.locator('textarea[name="address"]').fill("Typed by hand");
-      await expect(page.locator('textarea[name="address"]')).toHaveValue("Typed by hand");
-    });
-
-    test("the map opens on demand, a tap moves the pin, the address follows, and 'Use this location' fills the form", async ({ page }) => {
-      await page.route("**/api/geo/tiles/**", (route) => route.fulfill({ contentType: "image/png", body: makePng(256, 256, [220, 215, 205]) }));
-      let lookups = 0;
-      await page.route("**/api/geo/reverse*", (route) => {
-        lookups += 1;
-        return route.fulfill({ json: { result: { ...LAHORE, label: `Pin ${lookups}: ${LAHORE.label}` } } });
-      });
-      await openCheckout(page);
-      expect(await page.locator(".leaflet-container").count(), "the map library is not loaded until it is needed").toBe(0);
-      await page.getByRole("button", { name: "Pick on the map" }).click();
-      const map = page.locator(".leaflet-container");
-      await expect(map).toBeVisible({ timeout: 30_000 });
-      await expect(page.getByText(/^Pin 1/)).toBeVisible({ timeout: 10_000 });
-      await map.click({ position: { x: 120, y: 90 } });
-      await expect(page.getByText(/^Pin 2/)).toBeVisible({ timeout: 10_000 });
-      await page.getByRole("button", { name: "Use this location" }).click();
-      await expect(page.locator('textarea[name="address"]')).toHaveValue(/Park Lane Tower/);
-      await expect(page.getByRole("combobox", { name: "Province" })).toContainText("Punjab");
-      await expect(map).toHaveCount(0);
-      expect(lookups, "one lookup per settled pin, not one per mouse movement").toBeLessThanOrEqual(3);
     });
 
     test("the delivery charge and the 'add Rs. X more' hint follow the owner's rule", async ({ page }) => {
