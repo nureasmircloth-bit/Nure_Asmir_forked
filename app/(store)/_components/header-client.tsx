@@ -180,6 +180,17 @@ export function HeaderClient({
     if (wasOpen.current.search && !searchOpen && lost) back(openers.current.search, searchButtonRef.current);
     wasOpen.current = { menu: menuOpen, search: searchOpen };
   }, [menuOpen, searchOpen]);
+  // The menu panel starts exactly under the header. With the announcement bar showing, the header sits lower than a fixed number assumes, and it used to cover the panel's top row ("Explore" and its close button) so they could not be tapped.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const place = () => {
+      const header = document.querySelector(".site-header");
+      document.documentElement.style.setProperty("--drawer-top", `${header ? Math.max(0, Math.round(header.getBoundingClientRect().bottom)) : 0}px`);
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [menuOpen]);
   const closeAll = () => {
     setMenuOpen(false);
     setSearchOpen(false);
