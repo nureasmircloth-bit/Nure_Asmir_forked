@@ -319,7 +319,7 @@ test.describe("product sheet (Excel / Google Sheets)", () => {
 
 test.describe("built-in fallback search (MiniSearch)", () => {
   const doc = (id: string, name: string, type: string, extra: Partial<SearchDoc> = {}): SearchDoc => ({
-    objectID: id, name, slug: id, category: "Cat", categorySlug: "cat", type, color: "Black", sizes: ["M"], price: 1000, inStock: true, badge: "", description: "", imageUrl: null, blurDataUrl: null, featured: false, publishedAt: 0, ...extra,
+    objectID: id, name, slug: id, category: "Cat", categorySlug: "cat", type, color: "Black", sizes: ["M"], skus: "", price: 1000, inStock: true, badge: "", description: "", imageUrl: null, blurDataUrl: null, featured: false, publishedAt: 0, ...extra,
   });
   const index = buildLocalIndex([doc("1", "Espresso Kameez Shalwar", "Kameez Shalwar"), doc("2", "Olive Cargo Pants", "Cargo Pants"), doc("3", "Tan Leather Wallet", "Wallet"), doc("4", "Ivory Sashiko Tee", "T-Shirt")]);
 
@@ -330,6 +330,15 @@ test.describe("built-in fallback search (MiniSearch)", () => {
     expect(searchLocal(index, "purse", 5).hits[0]?.objectID).toBe("3");
     expect(searchLocal(index, "tshirt", 5).hits[0]?.objectID).toBe("4");
     expect(searchLocal(index, "oliv", 5).hits[0]?.objectID).toBe("2");
+  });
+  test("an article number finds its product (whole, or just the start), for any of its sizes", () => {
+    const withCodes = buildLocalIndex([
+      doc("1", "Green Peak Lapel Double Breasted Linen Suit", "Suit", { skus: "SUT0204-S SUT0204-M SUT0204-L" }),
+      doc("2", "Black Textured Notch Lapel Blazer", "Blazer", { skus: "BLZ0030-M BLZ0030-L" }),
+    ]);
+    expect(searchLocal(withCodes, "SUT0204", 5).hits.map((h) => h.objectID)).toEqual(["1"]);
+    expect(searchLocal(withCodes, "sut0204-m", 5).hits.map((h) => h.objectID)).toEqual(["1"]);
+    expect(searchLocal(withCodes, "blz00", 5).hits.map((h) => h.objectID)).toEqual(["2"]);
   });
   test("highlights matches safely and returns nothing for gibberish", () => {
     expect(searchLocal(index, "wallet", 5).hits[0].highlight).toContain("<mark>Wallet</mark>");

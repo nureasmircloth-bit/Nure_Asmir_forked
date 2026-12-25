@@ -66,6 +66,7 @@ export async function buildSearchDocs(productId?: string): Promise<SearchDoc[]> 
       type: row.type,
       color: [...new Set(variants.map((v) => v.color.trim()).filter(Boolean))].join(", "), // every colour, so "navy" finds a product whose default colour is olive
       sizes: [...new Set(variants.map((v) => v.size).filter((s): s is string => !!s))],
+      skus: [...new Set(variants.map((v) => v.sku.trim()).filter(Boolean))].join(" "),
       price: lead?.price ?? 0,
       priceOnRequest: row.priceOnRequest,
       comingSoon: row.comingSoon,
