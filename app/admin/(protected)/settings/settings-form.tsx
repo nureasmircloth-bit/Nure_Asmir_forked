@@ -888,7 +888,7 @@ export function SettingsForm({ initial, status, initialPending, applyDelayMinute
       </Section>
 
       <Section id="delivery" title="Delivery, payment and refunds">
-        {text("readyDeliveryText", "Delivery time: ready to wear", { placeholder: "3–5 working days", hint: "Shown on every ready-to-wear product page. Empty = “3–5 working days”." })}
+        {text("readyDeliveryText", "Delivery time: ready to wear", { placeholder: "3–5 working days", hint: "Shown on every ready-to-wear product page. Empty = the days set on the Delivery page (for example “7–10 working days”)." })}
         {text("bespokeDeliveryText", "Delivery time: made to order (bespoke)", { placeholder: "12–14 working days", hint: "Shown on products marked “Made to order”. Empty = “12–14 working days”." })}
         {text("freeDeliveryThreshold", "Free delivery above (PKR)", { hint: "Orders worth more than this get free delivery. Put 0 to switch free delivery off." })}
         <fieldset className="wide" style={{ border: 0, margin: 0, padding: 0, display: "grid", gap: 10 }}>

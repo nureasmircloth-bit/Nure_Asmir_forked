@@ -595,9 +595,12 @@
 .size-options button { min-width: 56px; height: 50px; font-size: 15px; }
 /* when a size is missing: the choices glow softly (no shouting), and a short friendly line appears under them */
 .size-options.needs-size { padding: 8px; margin: -8px; border-radius: 4px; animation: size-nudge 1.4s ease-out; }
-.size-options.needs-size button { border-color: #8a8a8a; }
+.size-options.needs-size button { border-color: #b3261e; }
 @keyframes size-nudge { 0% { background: rgba(17,17,17,.10); } 100% { background: rgba(17,17,17,0); } }
-.size-hint { margin: 12px 0 0; color: #444; font-size: 14px; }
+.size-hint { margin: 12px 0 0; color: #b3261e; font-size: 14px; font-weight: 500; }
+.size-toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 70; max-width: calc(100vw - 32px); padding: 13px 20px; border-radius: 6px; background: #1a1a1a; color: #fff; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.28); animation: size-toast-in .22s ease-out; }
+@keyframes size-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .size-toast { animation: none; } }
 .add-button.is-done { background: #1f6b43; border-color: #1f6b43; }
 .add-button:disabled.is-done { opacity: 1; }
 .add-button[aria-busy="true"]:disabled { opacity: .85; }
