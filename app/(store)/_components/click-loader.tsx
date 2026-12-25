@@ -17,12 +17,14 @@ export function ClickLoader() {
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   // A spinner started by a button (filters) is ended by that button, not by the address changing: the filter writes its choice into the address at once.
   const byButton = useRef(false);
+  const waiting = useRef(0); // how many button jobs are running; the spinner stays until the last one ends
   const lastPath = useRef(pathname);
 
   const stop = () => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
     byButton.current = false;
+    waiting.current = 0;
     setPhase("idle");
   };
 
@@ -48,7 +50,12 @@ export function ClickLoader() {
     }
     function onSignal(event: Event) {
       const kind = (event as CustomEvent<string>).detail;
-      if (kind === "stop") return stop();
+      if (kind === "stop") {
+        waiting.current = Math.max(0, waiting.current - 1);
+        if (waiting.current === 0) stop();
+        return;
+      }
+      waiting.current += 1;
       timers.current.forEach(clearTimeout);
       byButton.current = true;
       setPhase("spin");

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { startLoader, stopLoader } from "./loader-events";
 
 /**
  * Double-click / double-tap protection for async button handlers.
@@ -18,9 +19,11 @@ export function useLockedAction() {
     if (lock.current) return undefined;
     lock.current = true;
     setPending(true);
+    startLoader(); // the storefront shows its round spinner while this waits (the admin has none, so nothing happens there)
     try {
       return await fn();
     } finally {
+      stopLoader();
       lock.current = false;
       setPending(false);
     }

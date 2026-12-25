@@ -11,3 +11,13 @@ export function startLoader(): void {
 export function stopLoader(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(LOADER_EVENT, { detail: "stop" }));
 }
+
+/** fetch() that shows the round spinner while it waits. */
+export async function trackedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  startLoader();
+  try {
+    return await fetch(input, init);
+  } finally {
+    stopLoader();
+  }
+}

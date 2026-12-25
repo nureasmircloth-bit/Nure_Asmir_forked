@@ -1,4 +1,5 @@
 "use client";
+import { trackedFetch } from "@/lib/loader-events";
 import { InternationalNotice } from "../_components/international-notice";
 
 import Link from "next/link";
@@ -148,7 +149,7 @@ export default function CheckoutPage() {
     setOtpBusy(true);
     setOtpMessage("");
     try {
-      const response = await fetch("/api/checkout/request-otp", {
+      const response = await trackedFetch("/api/checkout/request-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: customerEmail, turnstileToken }),
@@ -175,7 +176,7 @@ export default function CheckoutPage() {
     setOtpBusy(true);
     setOtpMessage("");
     try {
-      const response = await fetch("/api/checkout/verify-otp", {
+      const response = await trackedFetch("/api/checkout/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: customerEmail, code: otpCode }),
@@ -327,7 +328,7 @@ export default function CheckoutPage() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/orders", {
+      const response = await trackedFetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": checkoutAttemptKey(items) },
         body: JSON.stringify({
@@ -400,7 +401,7 @@ export default function CheckoutPage() {
     form.set("orderId", result.orderId);
     await receiptAction.run(async () => {
       try {
-        const response = await fetch("/api/orders/payment-proof", { method: "POST", body: form });
+        const response = await trackedFetch("/api/orders/payment-proof", { method: "POST", body: form });
         const data = await response.json().catch(() => ({}));
         setReceiptMessage(response.ok ? "Receipt received. We will verify it shortly." : (data as { error?: string }).error ?? "The receipt could not be uploaded.");
         if (response.ok) formElement.reset();
