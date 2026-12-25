@@ -71,7 +71,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     ...(bespoke ? {} : { merchantReturnDays: settings.refundWindowDays, returnMethod: "https://schema.org/ReturnByMail" }),
     merchantReturnLink: `${origin}/policies/returns`,
   };
-  const handling = (bespoke ? settings.bespokeDeliveryText : settings.readyDeliveryText).match(/d+/g)?.map(Number) ?? [];
+  const handling = (bespoke ? settings.bespokeDeliveryText : settings.readyDeliveryText).match(/\d+/g)?.map(Number) ?? [];
   const shippingDetails = delivery
     ? {
         "@type": "OfferShippingDetails",

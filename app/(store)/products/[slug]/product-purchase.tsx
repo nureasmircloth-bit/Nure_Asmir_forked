@@ -51,6 +51,7 @@ export function ProductPurchase({
   const sizeRow = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState("");
   const [needSize, setNeedSize] = useState(false);
+  const [sizeToast, setSizeToast] = useState(false);
   const [added, setAdded] = useState<Added | null>(null);
   // idle → adding (a short spinner, so a tap is never ignored) → done (tick) → idle. While not idle, taps are ignored: no accidental 100.
   const [phase, setPhase] = useState<"idle" | "adding" | "done" | "buying">("idle");
@@ -72,6 +73,9 @@ export function ProductPurchase({
   function askForSize() {
     setNeedSize(true);
     setMessage("");
+    // A clear pop-up as well as the red line under the sizes: a visitor who taps “Buy it now” with no size must see why nothing happened.
+    setSizeToast(true);
+    later(() => setSizeToast(false), 3500);
     const row = sizeRow.current;
     if (!row) return;
     const box = row.getBoundingClientRect();
@@ -186,9 +190,7 @@ export function ProductPurchase({
             ))}
           </div>
           {needSize && !selected && (
-            <p className="size-hint" role="status">
-              Choose a size and you&apos;re set.
-            </p>
+            <p className="size-hint">Please choose a size to continue.</p>
           )}
         </>
       ) : fixedSize ? (
@@ -297,6 +299,13 @@ export function ProductPurchase({
                 Keep shopping
               </button>
             </div>
+          </div>
+        </Portal>
+      )}
+      {sizeToast && (
+        <Portal>
+          <div className="size-toast" role="alert">
+            Please select a size first
           </div>
         </Portal>
       )}

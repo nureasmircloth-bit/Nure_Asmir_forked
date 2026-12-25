@@ -944,6 +944,9 @@ export const getPublicSettings = cache(async (): Promise<PublicSettings> => {
   } catch (err) {
     console.warn("Failed to fetch public settings from database, using defaults:", err);
   }
+  // When the owner has not typed a ready-to-wear delivery time, the days on the Delivery page are shown (so "7–10 days" there can never disagree with the product page); the old default is only for a shop with no delivery zone.
+  const zoneDays = row?.readyDeliveryText?.trim() ? null : await getDeliverySummary();
+  const readyFromZones = zoneDays && zoneDays.maxDays > 0 ? (zoneDays.minDays === zoneDays.maxDays ? `${zoneDays.maxDays} working days` : `${zoneDays.minDays}–${zoneDays.maxDays} working days`) : DEFAULT_READY_DELIVERY;
   return {
     whatsappNumber: row?.whatsappNumber || process.env.WHATSAPP_DEFAULT_NUMBER || BRAND.contact.whatsappPhone,
     supportPhone: row?.supportPhone || BRAND.contact.phone,
@@ -979,7 +982,7 @@ export const getPublicSettings = cache(async (): Promise<PublicSettings> => {
     bodyFontFamily: row?.bodyFontFamily || "Figtree",
     contactFontFamily: row?.contactFontFamily || "Inter",
     shopDescription: row?.shopDescription ?? "",
-    readyDeliveryText: row?.readyDeliveryText?.trim() || DEFAULT_READY_DELIVERY,
+    readyDeliveryText: row?.readyDeliveryText?.trim() || readyFromZones,
     bespokeDeliveryText: row?.bespokeDeliveryText?.trim() || DEFAULT_BESPOKE_DELIVERY,
     themeBottomBarColor: row?.themeBottomBarColor ?? "",
     atelierBgColor: row?.atelierBgColor ?? "",
