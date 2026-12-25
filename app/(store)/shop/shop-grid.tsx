@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Price, useCurrency } from "../_components/currency";
+import { startLoader, stopLoader } from "@/lib/loader-events";
 import { ProductCard } from "../_components/store-components";
 import { ThemedSelect } from "../_components/themed-select";
 import { countFilters, EMPTY_FILTERS, filtersToParams, hasFilters, parseFilters, type CatalogFilters } from "@/lib/catalog-filters";
@@ -113,6 +114,7 @@ export function ShopGrid({
       return;
     }
     setBusy(true);
+    startLoader(); // a filter or sort that waits for the server shows the round spinner
     try {
       const loaded = await fetchPage(cat, order, f, 1, q);
       if (id !== request.current) return;
@@ -123,7 +125,10 @@ export function ShopGrid({
     } catch {
       if (id === request.current) setFailed(true);
     } finally {
-      if (id === request.current) setBusy(false);
+      if (id === request.current) {
+        setBusy(false);
+        stopLoader();
+      }
     }
   }
 

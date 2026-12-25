@@ -2,26 +2,35 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { LOADER_EVENT } from "@/lib/loader-events";
 
 /**
- * Shows that a tap on a picture, card, tab link or button that opens another page has been received: a thin gold line across the top at
- * once, and a small spinner over the page if the next page is slow (more than a third of a second). It ends when the address changes.
+ * Shows that a tap has been received: a thin gold line across the top at once, and a round spinner over the page a moment later (a tenth of a
+ * second, so a page that opens instantly does not flash). It starts for a tap on any link (picture, card, tab, menu), and for a button that
+ * says so through lib/loader-events (Buy it now, search, filters and sorting while the new results load). It ends when the address changes
+ * or the button's work is done, and never runs longer than 12 seconds.
  */
 export function ClickLoader() {
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const [phase, setPhase] = useState<"idle" | "bar" | "spin">("idle");
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // A spinner started by a button (filters) is ended by that button, not by the address changing: the filter writes its choice into the address at once.
+  const byButton = useRef(false);
+  const lastPath = useRef(pathname);
 
   const stop = () => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
+    byButton.current = false;
     setPhase("idle");
   };
 
   useEffect(() => {
     // the new page has arrived
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    const moved = lastPath.current !== pathname;
+    lastPath.current = pathname;
+    if (byButton.current && !moved) return; // only the query changed (a filter): the button ends it
     stop();
   }, [pathname, search]);
 
@@ -35,11 +44,21 @@ export function ClickLoader() {
       if (url.pathname === window.location.pathname && url.search === window.location.search) return; // same page or only a #section
       timers.current.forEach(clearTimeout);
       setPhase("bar");
-      timers.current = [setTimeout(() => setPhase("spin"), 350), setTimeout(stop, 12000)]; // never left running if the page never comes
+      timers.current = [setTimeout(() => setPhase("spin"), 100), setTimeout(stop, 12000)]; // never left running if the page never comes
     }
+    function onSignal(event: Event) {
+      const kind = (event as CustomEvent<string>).detail;
+      if (kind === "stop") return stop();
+      timers.current.forEach(clearTimeout);
+      byButton.current = true;
+      setPhase("spin");
+      timers.current = [setTimeout(stop, 12000)];
+    }
+    window.addEventListener(LOADER_EVENT, onSignal);
     document.addEventListener("click", onClick, true); // capture: runs before the link's own handler cancels the browser's navigation
     return () => {
       document.removeEventListener("click", onClick, true);
+      window.removeEventListener(LOADER_EVENT, onSignal);
       timers.current.forEach(clearTimeout);
     };
   }, []);

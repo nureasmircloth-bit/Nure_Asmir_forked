@@ -872,7 +872,7 @@ p, .pcard-title { text-wrap: pretty; }
 .click-bar { position: fixed; z-index: 2000; top: 0; left: 0; height: 3px; width: 0; background: #b08d57; box-shadow: 0 0 8px rgba(176, 141, 87, .6); animation: click-bar 10s cubic-bezier(.1, .6, .2, 1) forwards; pointer-events: none; }
 @keyframes click-bar { to { width: 92%; } }
 .click-spin { position: fixed; z-index: 2000; inset: 0; display: grid; place-items: center; background: rgba(255, 255, 255, .35); pointer-events: none; }
-.click-spin .spinner { width: 34px; height: 34px; border-width: 3px; border-top-color: #b08d57; }
+.click-spin .spinner { width: 44px; height: 44px; border-width: 4px; border-top-color: #b08d57; }
 
 /* Bespoke call to action: black with a thin gold edge, opens WhatsApp */
 .bespoke-button { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 54px; padding: 10px 24px; border: 1px solid #b08d57; background: #111; color: #fff; text-decoration: none; transition: background-color .2s, color .2s, border-color .2s; }

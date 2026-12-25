@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { startLoader } from "@/lib/loader-events";
 
 export function BackButton() {
   const router = useRouter();
@@ -9,6 +10,7 @@ export function BackButton() {
       type="button"
       className="product-back"
       onClick={() => {
+        startLoader();
         if (window.history.length > 1) router.back();
         else router.push("/shop");
       }}
