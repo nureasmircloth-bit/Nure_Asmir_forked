@@ -980,7 +980,8 @@ export const getPublicSettings = cache(async (): Promise<PublicSettings> => {
     themeRadius: row?.themeRadius || "subtle",
     fontFamily: row?.fontFamily || "Cormorant Garamond",
     bodyFontFamily: row?.bodyFontFamily || "Figtree",
-    contactFontFamily: row?.contactFontFamily || "Inter",
+    // "Inter" was the old built-in choice for the Contact page, a third typeface that no other page uses; it now means "the shop's own fonts", so every page matches. Any other font the owner picks is kept.
+    contactFontFamily: row?.contactFontFamily && row.contactFontFamily !== "Inter" ? row.contactFontFamily : "",
     shopDescription: row?.shopDescription ?? "",
     readyDeliveryText: row?.readyDeliveryText?.trim() || readyFromZones,
     bespokeDeliveryText: row?.bespokeDeliveryText?.trim() || DEFAULT_BESPOKE_DELIVERY,
