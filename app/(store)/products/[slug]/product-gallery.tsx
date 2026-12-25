@@ -13,11 +13,56 @@ import { saveDataMode, waitUntil } from "@/lib/wait-until";
 /** The sharpest version of a photo (for zooming); an address that is not one of ours is used as it is. */
 const sharpest = (url: string) => (isCdnUrl(url) ? cdnSrcForWidth(url, 1600) : url);
 
-/** A sideways swipe of 40px or more in the full-size viewer: swipe left = next photo, swipe right = previous. */
-function useViewerSwipe(step: (delta: number) => void) {
-  const start = useRef<{ x: number; y: number } | null>(null);
+/**
+ * Fingers in the full-size viewer (all handled here, so the browser's own page zoom stays out of it):
+ *  - swipe sideways = next / previous photo; swipe UP or DOWN = close the viewer (when the photo is not zoomed in);
+ *  - double-tap (or double-click) = zoom in on that spot, and again = zoom back out;
+ *  - two fingers = pinch to zoom (1x to 4x); one finger moves a zoomed photo around.
+ */
+function useViewerGestures(root: React.RefObject<HTMLDivElement | null>, step: (delta: number) => void, close: () => void) {
+  const g = useRef({ scale: 1, tx: 0, ty: 0, mode: "none" as "none" | "swipe" | "pan" | "pinch", sx: 0, sy: 0, tx0: 0, ty0: 0, d0: 0, s0: 1, lastTap: 0, lastX: 0, lastY: 0, touchedAt: 0 });
   const moved = useRef(false);
+  const img = () => root.current?.querySelector<HTMLImageElement>(".lightbox-frame img") ?? null;
+  const apply = (animate: boolean) => {
+    const el = img();
+    if (!el) return;
+    const s = g.current;
+    el.style.transition = animate ? "transform .2s ease" : "none";
+    el.style.transform = s.scale === 1 ? "" : `translate(${s.tx}px, ${s.ty}px) scale(${s.scale})`;
+  };
+  const clampPan = () => {
+    const el = img();
+    const s = g.current;
+    if (!el) return;
+    const mx = ((s.scale - 1) * el.offsetWidth) / 2;
+    const my = ((s.scale - 1) * el.offsetHeight) / 2;
+    s.tx = Math.max(-mx, Math.min(mx, s.tx));
+    s.ty = Math.max(-my, Math.min(my, s.ty));
+  };
+  const reset = () => {
+    Object.assign(g.current, { scale: 1, tx: 0, ty: 0, mode: "none" });
+    apply(false);
+  };
+  const toggleAt = (x: number, y: number) => {
+    const el = img();
+    const s = g.current;
+    if (!el) return;
+    if (s.scale > 1) {
+      s.scale = 1;
+      s.tx = 0;
+      s.ty = 0;
+    } else {
+      const r = el.getBoundingClientRect();
+      s.scale = 2.5;
+      s.tx = (r.left + r.width / 2 - x) * 1.5;
+      s.ty = (r.top + r.height / 2 - y) * 1.5;
+      clampPan();
+    }
+    apply(true);
+  };
+  const gap = (touches: React.TouchList) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
   return {
+    reset,
     swiped: () => {
       const was = moved.current;
       moved.current = false;
@@ -25,21 +70,86 @@ function useViewerSwipe(step: (delta: number) => void) {
     },
     handlers: {
       onTouchStart: (event: React.TouchEvent) => {
-        const touch = event.touches[0];
-        start.current = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null; // two fingers = pinch, not a swipe
-        moved.current = false;
+        const s = g.current;
+        s.touchedAt = Date.now();
+        if (event.touches.length === 2) {
+          s.mode = "pinch";
+          s.d0 = gap(event.touches) || 1;
+          s.s0 = s.scale;
+          return;
+        }
+        if (event.touches.length === 1) {
+          const touch = event.touches[0];
+          s.sx = touch.clientX;
+          s.sy = touch.clientY;
+          s.tx0 = s.tx;
+          s.ty0 = s.ty;
+          s.mode = s.scale > 1 ? "pan" : "swipe";
+          moved.current = false;
+        }
+      },
+      onTouchMove: (event: React.TouchEvent) => {
+        const s = g.current;
+        if (s.mode === "pinch" && event.touches.length === 2) {
+          s.scale = Math.max(1, Math.min(4, (s.s0 * gap(event.touches)) / s.d0));
+          if (s.scale === 1) {
+            s.tx = 0;
+            s.ty = 0;
+          }
+          clampPan();
+          apply(false);
+        } else if (s.mode === "pan" && event.touches.length === 1) {
+          s.tx = s.tx0 + (event.touches[0].clientX - s.sx);
+          s.ty = s.ty0 + (event.touches[0].clientY - s.sy);
+          clampPan();
+          apply(false);
+        }
       },
       onTouchEnd: (event: React.TouchEvent) => {
-        const from = start.current;
-        start.current = null;
-        if (!from) return;
+        const s = g.current;
+        if (s.mode === "pinch") {
+          if (event.touches.length === 0) {
+            s.mode = "none";
+            if (s.scale < 1.05) reset();
+          }
+          return;
+        }
+        if (event.touches.length > 0) return;
         const touch = event.changedTouches[0];
-        const dx = touch.clientX - from.x;
-        const dy = touch.clientY - from.y;
-        if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-        moved.current = true;
-        step(dx < 0 ? 1 : -1);
+        const dx = touch.clientX - s.sx;
+        const dy = touch.clientY - s.sy;
+        const wasPan = s.mode === "pan";
+        s.mode = "none";
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+          // a tap: two quick taps in the same spot zoom in or out
+          const now = Date.now();
+          if (now - s.lastTap < 300 && Math.hypot(touch.clientX - s.lastX, touch.clientY - s.lastY) < 40) {
+            s.lastTap = 0;
+            moved.current = true;
+            toggleAt(touch.clientX, touch.clientY);
+          } else {
+            s.lastTap = now;
+            s.lastX = touch.clientX;
+            s.lastY = touch.clientY;
+          }
+          return;
+        }
+        if (wasPan || s.scale > 1) return;
+        if (Math.abs(dy) > 70 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+          moved.current = true;
+          close();
+          return;
+        }
+        if (Math.abs(dx) >= 40 && Math.abs(dx) >= Math.abs(dy) * 1.2) {
+          moved.current = true;
+          step(dx < 0 ? 1 : -1);
+        }
       },
+    },
+    // the mouse; a phone that also sends a double-click after a double-tap is ignored, so it never zooms twice
+    onDoubleClick: (event: React.MouseEvent) => {
+      if (Date.now() - g.current.touchedAt < 700) return;
+      toggleAt(event.clientX, event.clientY);
     },
   };
 }
@@ -170,7 +280,11 @@ export function ProductGallery({ name, slides, fallback, activeColor, onColorCha
 
   const lightbox = useRef<HTMLDivElement>(null);
   useModalFocus(box, lightbox, () => setBox(false)); // focus moves into the viewer, stays there, and returns to the photo that opened it
-  const viewerSwipe = useViewerSwipe(stepLoop);
+  const viewerSwipe = useViewerGestures(lightbox, stepLoop, () => setBox(false));
+  const resetViewerZoom = viewerSwipe.reset;
+  useEffect(() => {
+    resetViewerZoom(); // a new photo (or a reopened viewer) always starts un-zoomed
+  }, [index, box, resetViewerZoom]);
 
   useEffect(() => {
     if (!box) return;
@@ -269,7 +383,7 @@ export function ProductGallery({ name, slides, fallback, activeColor, onColorCha
             <button type="button" className="lightbox-nav prev" aria-label="Previous photo" onClick={(event) => { event.stopPropagation(); stepLoop(-1); }}>‹</button>
           )}
           {/* keyed by the photo so each change plays the slide-in from the side it came from */}
-          <div className="lightbox-frame" key={index} data-dir={direction} onClick={(event) => event.stopPropagation()}>
+          <div className="lightbox-frame" key={index} data-dir={direction} onClick={(event) => event.stopPropagation()} onDoubleClick={viewerSwipe.onDoubleClick}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={sharpest(current.url)} alt={current.altText || name} />
           </div>
