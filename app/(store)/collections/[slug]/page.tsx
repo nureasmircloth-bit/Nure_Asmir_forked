@@ -30,11 +30,30 @@ async function resolve(slug: string) {
   if (category) {
     const trail = ancestry(categories.map(treeNode), category.id);
     const children = categories.filter((entry) => entry.parentId === category.id);
-    return { kind: "category" as const, title: category.name, description: category.description ?? "", category, trail, children };
+    return { kind: "category" as const, title: category.name, description: category.description ?? "", category, trail, children, all: categories };
   }
   const collection = await getCollectionBySlug(slug);
   if (collection) return { kind: "collection" as const, title: collection.name, description: collection.description, collection };
   return null;
+}
+
+type Section = { node: Awaited<ReturnType<typeof getActiveCategories>>[number]; items: Awaited<ReturnType<typeof getCatalogProducts>>; depth: number; headOnly: boolean };
+
+/** The sections of a category page, one by one in the owner's order. A category that has categories inside it (Shirts -> Formal -> Business) shows its own picture and words, then the sections of the categories inside it
+ * (down to three levels); a category with nothing inside shows a row of its products. One with no products at all is left out. */
+async function buildSections(all: Awaited<ReturnType<typeof getActiveCategories>>, parentId: string, depth: number): Promise<Section[]> {
+  const parts = await Promise.all(
+    all
+      .filter((entry) => entry.parentId === parentId)
+      .map(async (node): Promise<Section[]> => {
+        const hasInner = depth < 2 && all.some((entry) => entry.parentId === node.id);
+        const inner = hasInner ? await buildSections(all, node.id, depth + 1) : [];
+        if (inner.length > 0) return [{ node, items: [], depth, headOnly: true }, ...inner];
+        const items = await getCatalogProducts({ categorySlug: node.slug, limit: 8 }).catch(() => []);
+        return items.length > 0 ? [{ node, items, depth, headOnly: false }] : [];
+      }),
+  );
+  return parts.flat();
 }
 
 /** The owner's own words when they are a full sentence; otherwise they are completed with what the shopper gets (Google cuts descriptions at about 155 characters). */
@@ -67,10 +86,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   const [products, total] = found.kind === "collection" ? [found.collection.products, found.collection.products.length] : await Promise.all([getCatalogProducts({ categorySlug: slug, limit: CATALOG_PAGE_SIZE }), countCatalogProducts({ categorySlug: slug })]);
   // A category that has categories inside it (Shirts -> Linen, Casual, Formal) opens as a run of sections, one per inner category in the owner's order:
   // its picture and words, then a row of its products. An inner category with no products yet is left out.
-  const sections =
-    found.kind === "category" && found.children.length > 0
-      ? (await Promise.all(found.children.map(async (child) => ({ child, items: await getCatalogProducts({ categorySlug: child.slug, limit: 8 }).catch(() => []) })))).filter((section) => section.items.length > 0)
-      : [];
+  const sections: Section[] = found.kind === "category" && found.children.length > 0 ? await buildSections(found.all, found.category.id, 0) : [];
   const origin = siteOrigin();
   const categoryDiscount = found.kind === "category" ? ((await getCategoryDiscounts().catch(() => new Map<string, number>())).get(found.category.id) ?? 0) : 0;
   const breadcrumbJsonLd = {
@@ -114,17 +130,17 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           </nav>
         )}
       </header>
-      {sections.map(({ child, items }, index) => (
-        <section key={child.id} className="csec" aria-label={child.name}>
+      {sections.map(({ node, items, depth, headOnly }, index) => (
+        <section key={node.id} className={`csec${depth > 0 ? " csec-sub" : ""}`} aria-label={node.name}>
           <CollectionSectionHead
-            name={child.name}
-            description={child.description}
-            imageUrl={child.heroImageUrl ?? child.imageUrl}
-            blurDataUrl={child.heroImageUrl ? child.heroBlurDataUrl : child.blurDataUrl}
-            href={`/collections/${child.slug}`}
+            name={node.name}
+            description={node.description}
+            imageUrl={node.heroImageUrl ?? node.imageUrl}
+            blurDataUrl={node.heroImageUrl ? node.heroBlurDataUrl : node.blurDataUrl}
+            href={`/collections/${node.slug}`}
             priority={index === 0}
           />
-          <ProductRail lazy products={items.map(toCard)} />
+          {!headOnly && <ProductRail lazy products={items.map(toCard)} />}
         </section>
       ))}
       {sections.length > 0 && <h2 className="csec-all-title">All {found.title}</h2>}
