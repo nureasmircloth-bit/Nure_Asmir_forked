@@ -43,6 +43,10 @@ if (active && typeof window !== "undefined") {
           "ResizeObserver loop limit exceeded",
           "ResizeObserver loop completed with undelivered notifications.",
           /^Non-Error promise rejection captured/,
+          // Added by phone apps' built-in browsers (HiBrowser and similar); not our code, nothing a visitor sees.
+          /WebViewJavascriptBridge is not defined/,
+          // A script injected by a browser extension that our security policy refuses to run (it is blocked, so it does no harm).
+          /Evaluating a string as JavaScript violates the following Content Security Policy directive/,
         ],
         beforeSend: (event) => {
           // Our own test runs (localhost) are not real problems.
