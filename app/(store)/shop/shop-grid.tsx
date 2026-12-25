@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Price, useCurrency } from "../_components/currency";
+import { trackedFetch } from "@/lib/loader-events";
 import { ProductCard } from "../_components/store-components";
 import { ThemedSelect } from "../_components/themed-select";
 import { countFilters, EMPTY_FILTERS, filtersToParams, hasFilters, parseFilters, type CatalogFilters } from "@/lib/catalog-filters";
@@ -74,7 +75,7 @@ export function ShopGrid({
     params.set("page", String(pageNumber));
     if (q.trim()) params.set("q", q.trim());
     if (newOnly) params.set("new", "1");
-    const response = await fetch(`/api/catalog/page?${params.toString()}`);
+    const response = await trackedFetch(`/api/catalog/page?${params.toString()}`);
     if (!response.ok) throw new Error(String(response.status));
     return (await response.json()) as Loaded;
   }

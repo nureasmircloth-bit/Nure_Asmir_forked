@@ -1,5 +1,6 @@
 "use client";
 
+import { startLoader } from "@/lib/loader-events";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -115,6 +116,7 @@ export function ProductPurchase({
     track("added_to_bag", { product: product.slug, price: selected.price, buy_now: buyNow });
     if (buyNow) {
       setPhase("buying"); // stays locked until the cart page replaces this one
+      startLoader();
       router.push("/cart");
       return;
     }

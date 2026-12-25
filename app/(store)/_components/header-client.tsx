@@ -1,5 +1,6 @@
 "use client";
 
+import { startLoader } from "@/lib/loader-events";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -281,6 +282,7 @@ export function HeaderClient({
         onClose={() => setSearchOpen(false)}
         onSubmit={(query) => {
           setSearchOpen(false);
+          startLoader();
           router.push(`/search?q=${encodeURIComponent(query)}`);
         }}
       />
