@@ -73,9 +73,9 @@ export const BODY_FONTS: FontChoice[] = [
 
 /** Fonts for the Contact page: the readable sans fonts plus the heading serif the shop already uses. */
 export const CONTACT_FONTS: FontChoice[] = [
-  { value: "Inter", label: "Inter — simple and ultra-crisp (recommended)", kind: "sans", weights: ALL },
+  { value: "Inter", label: "Inter — crisp, but different from the rest of the shop", kind: "sans", weights: ALL },
   ...BODY_FONTS.filter((font) => font.value !== "Inter" && font.value !== "system-ui" && font.value !== "Jost" && font.value !== "Figtree"),
-  { value: "Figtree", label: "Figtree — the shop's body font", kind: "sans", weights: "300;400;500;600;700" },
+  { value: "Figtree", label: "Figtree — the shop's own font (recommended)", kind: "sans", weights: "300;400;500;600;700" },
   { value: "Cormorant Garamond", label: "Cormorant Garamond — match the luxury serif", kind: "serif", weights: ALL },
   { value: "system-ui", label: "System font — fastest, matches the visitor's device", kind: "sans", weights: "" },
 ];

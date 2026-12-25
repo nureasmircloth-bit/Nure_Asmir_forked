@@ -164,9 +164,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 font-family: var(--contact-font, var(--sans));
               }
               .contact-page h1 {
-                font-family: var(--contact-font, var(--sans)) !important;
-                font-weight: 600;
-                letter-spacing: -0.02em;
+                font-family: var(--contact-font, var(--display)) !important;
               }
               ${chromeCss(settings)}
             `,
