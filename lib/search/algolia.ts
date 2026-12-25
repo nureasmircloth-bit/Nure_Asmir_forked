@@ -28,12 +28,13 @@ export async function configureIndex(): Promise<void> {
   await client.setSettings({
     indexName: indexName(),
     indexSettings: {
-      searchableAttributes: ["name", "unordered(type)", "unordered(category)", "unordered(color)", "unordered(description)"],
+      searchableAttributes: ["name", "unordered(skus)", "unordered(type)", "unordered(category)", "unordered(color)", "unordered(description)"],
       attributesForFaceting: ["searchable(category)", "filterOnly(categorySlug)", "color", "sizes", "inStock"],
       customRanking: ["desc(featured)", "desc(publishedAt)"],
       attributesToHighlight: ["name"],
       attributesToSnippet: [],
       typoTolerance: true,
+      disableTypoToleranceOnAttributes: ["skus"], // an article number must match exactly (or as a start), never as a near miss
       minWordSizefor1Typo: 3,
       minWordSizefor2Typos: 6,
       removeStopWords: false,

@@ -29,7 +29,7 @@ const fold = (term: string): string => FOLD[term] ?? term;
 export function buildLocalIndex(docs: SearchDoc[]): MiniSearch<SearchDoc> {
   const index = new MiniSearch<SearchDoc>({
     idField: "objectID",
-    fields: ["name", "type", "category", "color", "description", "sizesText"],
+    fields: ["name", "type", "category", "color", "description", "sizesText", "skus"],
     storeFields: ["name", "slug", "price", "priceOnRequest", "comingSoon", "imageUrl", "category"],
     extractField: (doc, field) => (field === "sizesText" ? doc.sizes.join(" ") : String((doc as unknown as Record<string, unknown>)[field] ?? "")),
     processTerm: (term) => fold(term.toLowerCase()),
