@@ -109,7 +109,7 @@ test.describe("delivery pin from GPS or the map", () => {
     const variant = await setStock(SKU, 30);
     const res = await request.post(`${BASE}/api/orders`, {
       headers: { "Idempotency-Key": crypto.randomUUID(), "x-forwarded-for": freshIp() },
-      data: { customerName: "E2E Pin", customerPhone: "+923001234567", city: "Lahore", province: "Punjab", address: "Gulberg", zoneId: await zoneId(request), paymentMethod: "cod", items: [{ variantId: variant.id, quantity: 1 }], ...extra },
+      data: { customerName: "E2E Pin", customerPhone: "+923001234567", city: "Karachi", province: "Sindh", address: "Clifton", zoneId: await zoneId(request), paymentMethod: "cod", items: [{ variantId: variant.id, quantity: 1 }], ...extra },
     });
     expect(res.status()).toBe(201);
     const body = (await res.json()) as { orderNumber: string };

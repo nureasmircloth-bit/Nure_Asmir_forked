@@ -7,6 +7,7 @@ import { productVariants } from "@/db/schema";
 import { getAdminUser } from "@/lib/auth/admin-auth";
 import { auditLogEntry } from "@/lib/admin/audit";
 import { isUniqueViolation } from "@/lib/db/errors";
+import { zeroPriceProblem } from "@/lib/price-rule";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,8 @@ export async function POST(request: Request) {
   const parsed = createSchema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return Response.json({ error: "Invalid variant payload." }, { status: 400 });
   const data = parsed.data;
+  const noPrice = await zeroPriceProblem(data.productId, data.price);
+  if (noPrice) return Response.json({ error: noPrice }, { status: 400 });
 
   // Determine defaulting: the first variant for a product is always the default; explicit isDefault
   // requests demote any existing default so exactly one variant stays marked default per product.

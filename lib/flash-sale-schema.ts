@@ -1,4 +1,17 @@
 import { z } from "zod";
+import { fixedDiscountTooLarge, MAX_FIXED_DISCOUNT_PERCENT } from "@/lib/sale-price";
+
+/**
+ * What to tell the owner when a fixed amount is too much for some of the products it covers (lib/sales.ts never takes more than 80% off),
+ * or null. `prices` are the prices of the sizes in the sale.
+ */
+export function fixedSaleWarning(discountType: "percent" | "fixed", amount: number, prices: Array<{ name: string; price: number }>): string | null {
+  if (discountType !== "fixed") return null;
+  const names = [...new Set(prices.filter((entry) => fixedDiscountTooLarge(entry.price, amount)).map((entry) => entry.name))];
+  if (!names.length) return null;
+  const listed = names.slice(0, 3).map((name) => `“${name}”`).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "");
+  return `Rs. ${amount.toLocaleString("en-PK")} is more than ${MAX_FIXED_DISCOUNT_PERCENT}% of the price of ${listed}. There the sale stops at ${MAX_FIXED_DISCOUNT_PERCENT}% off.`;
+}
 
 /** Validation for creating / editing a flash sale (admin API). */
 export const saleSchema = z

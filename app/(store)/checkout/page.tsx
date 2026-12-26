@@ -5,17 +5,19 @@ import { InternationalNotice } from "../_components/international-notice";
 import Link from "next/link";
 import Script from "next/script";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { clearCart, readCart, type CartItem } from "@/lib/cart";
+import { clearCart, readCart, writeCart, type CartItem } from "@/lib/cart";
 import { checkoutAttemptKey, clearCheckoutAttempt, syncCartWithServer } from "@/lib/cart-sync";
 import { pushSupport, registerCustomerPush } from "@/lib/customer-push";
 import { matchZone } from "@/lib/geo";
+import { PHONE_EXAMPLE } from "@/lib/phone";
+import { CHECKOUT_FIELDS, checkoutProblems, sentMessage, type CheckoutField } from "@/lib/checkout/form-check";
 import { computeDeliveryCharge, freeDeliveryHint, isDeliveryMode } from "@/lib/shop-rules";
 import { useLockedAction } from "@/lib/use-locked-action";
 import { ThemedSelect } from "../_components/themed-select";
+import { HumanCheck } from "../_components/human-check";
 import { CopyButton } from "../_components/copy-button";
 import { track } from "@/lib/analytics";
 
-const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 const GOOGLE_MERCHANT_ID = process.env.NEXT_PUBLIC_GOOGLE_MERCHANT_ID;
 
 type Zone = { id: string; name: string; deliveryCharge: number; estimatedDaysMin: number; estimatedDaysMax: number; cities?: string[]; provinces?: string[] };
@@ -45,7 +47,10 @@ type OrderResult = {
   bank?: Bank;
   customerEmail: string | null;
   estimatedDeliveryDate: string | null;
+  sent?: { email: boolean; whatsapp: boolean };
 };
+/** Totals the server answered with after a price changed; they stand in for this page's own sums while the order stays the same. */
+type ServerTotals = { key: string; total: number; deliveryCharge: number; discount: number };
 type CouponState = { code: string; discount: number; description: string } | null;
 
 const money = new Intl.NumberFormat("en-PK", { style: "currency", currency: "PKR", maximumFractionDigits: 0 });
@@ -60,7 +65,7 @@ const PROVINCES = [
   "Azad Jammu and Kashmir",
 ];
 
-/** Manages cart checkout, delivery selection, email verification, payment details and the resulting order. */
+/** Manages cart checkout, delivery selection, payment details and the resulting order. */
 export default function CheckoutPage() {
   const [items, setItems] = useState<CartItem[]>([]);
   // A shopper outside Pakistan is sent to WhatsApp instead of this form (the order API refuses them as well).
@@ -68,14 +73,13 @@ export default function CheckoutPage() {
   const [zones, setZones] = useState<Zone[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   // The delivery area is DERIVED, not stored in several places: the city and province the shopper types choose the area, an area they
-  // choose by hand always wins, and otherwise the first area is used. Whatever order things load in, the answer is the same.
+  // choose by hand is used only for a place that no area covers, and until then no delivery price is shown. Whatever order things load in, the answer is the same.
   const [manualZone, setManualZone] = useState("");
   const [city, setCity] = useState("");
   const [province, setProvince] = useState("");
   const [payment, setPayment] = useState<"cod" | "bank_deposit">("cod");
   const [busy, setBusy] = useState(false);
   const submitLock = useRef(false);
-  const otpLock = useRef(false);
   const couponLock = useRef(false);
   const receiptAction = useLockedAction();
   const pushAction = useLockedAction();
@@ -91,115 +95,19 @@ export default function CheckoutPage() {
   const [couponError, setCouponError] = useState("");
   const [couponBusy, setCouponBusy] = useState(false);
 
-  // Email verification gate — see /api/checkout/request-otp and /api/checkout/verify-otp. A
-  // verified phone number skips this entirely (see phoneValid below); OTP is only required when
-  // email is the *only* contact method given. The order can't be placed until otpToken is set in
-  // that case; editing the email after verifying clears it so a switched-in address can't ride on
-  // a code that was sent to a different one.
-  const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [turnstileToken, setTurnstileToken] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
-  const [otpToken, setOtpToken] = useState("");
-  const [otpBusy, setOtpBusy] = useState(false);
-  const [otpMessage, setOtpMessage] = useState("");
-  const [otpCooldown, setOtpCooldown] = useState(0);
-  const [showPhonePopup, setShowPhonePopup] = useState(false);
-  const [phonePopupDismissed, setPhonePopupDismissed] = useState(false);
-
-  useEffect(() => {
-    if (otpCooldown <= 0) return;
-    const timer = window.setInterval(() => setOtpCooldown((seconds) => Math.max(0, seconds - 1)), 1000);
-    return () => window.clearInterval(timer);
-  }, [otpCooldown]);
-
-  useEffect(() => {
-    if (!TURNSTILE_SITE_KEY) return;
-    (window as Window & { onTurnstileSuccess?: (token: string) => void }).onTurnstileSuccess = (token: string) =>
-      setTurnstileToken(token);
-  }, []);
-
-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail);
-  const phoneValid = customerPhone.replace(/\D/g, "").length >= 10;
-  // Email OTP is only required when email is the sole contact method — a valid phone number skips
-  // it entirely, whether or not an email was also given.
-  const emailOtpRequired = emailValid && !phoneValid;
-  const canPlaceOrder = phoneValid || (emailValid && Boolean(otpToken));
-
-  // Nudge once toward the faster path (phone, no OTP) right as it becomes clear OTP would
-  // otherwise be needed. Only fires the first time; dismissing it (or later adding a phone number)
-  // never re-opens it for this checkout attempt.
-  useEffect(() => {
-    if (emailOtpRequired && !phonePopupDismissed && !otpToken) {
-      // One-time nudge triggered by the derived condition above; not a cascading render.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setShowPhonePopup(true);
-    }
-  }, [emailOtpRequired, phonePopupDismissed, otpToken]);
-
-  function dismissPhonePopup() {
-    setShowPhonePopup(false);
-    setPhonePopupDismissed(true);
-  }
-
-  async function requestOtp() {
-    if (!emailValid || otpLock.current || otpBusy || (TURNSTILE_SITE_KEY && !turnstileToken)) return;
-    otpLock.current = true;
-    setOtpBusy(true);
-    setOtpMessage("");
-    try {
-      const response = await trackedFetch("/api/checkout/request-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: customerEmail, turnstileToken }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        setOtpMessage(data.error ?? "Could not send the code.");
-        return;
-      }
-      setOtpSent(true);
-      setOtpCooldown(60);
-      setOtpMessage("Code sent — check your inbox.");
-    } catch {
-      setOtpMessage("Could not reach the server. Check your connection and try again.");
-    } finally {
-      otpLock.current = false;
-      setOtpBusy(false);
-    }
-  }
-
-  async function verifyOtpCode() {
-    if (!/^\d{6}$/.test(otpCode) || otpLock.current || otpBusy) return;
-    otpLock.current = true;
-    setOtpBusy(true);
-    setOtpMessage("");
-    try {
-      const response = await trackedFetch("/api/checkout/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: customerEmail, code: otpCode }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        setOtpMessage(data.error ?? "That code is incorrect.");
-        return;
-      }
-      setOtpToken(data.verifiedToken);
-      setOtpMessage("Email verified.");
-    } catch {
-      setOtpMessage("Could not reach the server. Check your connection and try again.");
-    } finally {
-      otpLock.current = false;
-      setOtpBusy(false);
-    }
-  }
+  const [problems, setProblems] = useState<Partial<Record<CheckoutField, string>>>({});
+  const [serverTotals, setServerTotals] = useState<ServerTotals | null>(null);
+  // The "I am human" check (off when the server sends no key). Its answer works once, so a new round starts after every attempt that used it.
+  const [humanCheckKey, setHumanCheckKey] = useState("");
+  const [humanToken, setHumanToken] = useState("");
+  const [humanRound, setHumanRound] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
 
   // Browser autofill sets an input's DOM value directly without reliably firing React's onChange
   // (a known Chrome/webkit gap), so a customer whose browser autofills phone/address never updates
-  // this component's state — phoneValid silently stays false even though the field visibly shows a
-  // number, breaking both the OTP-skip popup and the submit gate. Autofilled fields get a
+  // this component's state even though the field visibly shows a
+  // number. Autofilled fields get a
   // detectable CSS animation (see .checkout-fields input:-webkit-autofill in globals.css); this
   // catches that and syncs state from the real DOM value the moment it fires.
   function onAutofill(setter: (value: string) => void) {
@@ -208,15 +116,8 @@ export default function CheckoutPage() {
     };
   }
 
-  function onEmailChange(value: string) {
-    setCustomerEmail(value);
-    if (otpToken || otpSent) {
-      setOtpToken("");
-      setOtpSent(false);
-      setOtpCode("");
-      setOtpMessage("");
-    }
-  }
+  const solved = (field: CheckoutField) => setProblems((current) => (current[field] ? { ...current, [field]: undefined } : current));
+
   // The idempotency key (see lib/cart-sync.ts) is remembered per bag contents, so retries — double
   // clicks, flaky networks, or closing the tab mid-order and coming back — resolve to the same order
   // via findOrderByIdempotencyKey instead of creating a duplicate.
@@ -234,9 +135,10 @@ export default function CheckoutPage() {
     }, 0);
     fetch("/api/checkout/options")
       .then((response) => response.json())
-      .then((data: { zones?: Zone[]; settings?: Settings | null }) => {
+      .then((data: { zones?: Zone[]; settings?: Settings | null; humanCheckKey?: string }) => {
         setZones(data.zones ?? []);
         setSettings(data.settings ?? null);
+        setHumanCheckKey(data.humanCheckKey ?? "");
       })
       .catch(() => {
         setError("Delivery options could not be loaded. Please refresh and try again.");
@@ -245,10 +147,12 @@ export default function CheckoutPage() {
   }, []);
 
   const subtotal = useMemo(() => items.reduce((sum, item) => sum + item.price * item.quantity, 0), [items]);
-  const placeZone = useMemo(() => (city.trim() || province ? matchZone(zones, city, province) : null), [zones, city, province]);
-  const zoneId = manualZone || placeZone?.id || zones[0]?.id || "";
-  const locationNote = !manualZone && placeZone ? `Delivery area set to ${placeZone.name}.` : "";
-  const zone = zones.find((item) => item.id === zoneId);
+  const placeKnown = Boolean(city.trim() && province);
+  const placeZone = useMemo(() => (placeKnown ? matchZone(zones, city, province) : null), [placeKnown, zones, city, province]);
+  // An address no area covers: the shopper chooses. (Never a silent default: that used to charge Karachi's price for unknown places.)
+  const mustChooseZone = placeKnown && zones.length > 0 && !placeZone;
+  const zone = placeZone ?? (mustChooseZone ? zones.find((item) => item.id === manualZone) : undefined);
+  const zoneId = zone?.id ?? "";
   const chargeFor = (candidate: Zone | undefined) =>
     computeDeliveryCharge({
       mode: isDeliveryMode(settings?.deliveryMode) ? settings.deliveryMode : "zones",
@@ -257,11 +161,17 @@ export default function CheckoutPage() {
       zoneCharge: Number(candidate?.deliveryCharge ?? 0),
       flatCharge: Number(settings?.flatDeliveryCharge ?? 250),
     });
-  const delivery = chargeFor(zone);
+  // Before the city is known the charge is shown only when it is the same everywhere (free delivery, one flat price).
+  const everywhere = new Set(zones.map((item) => chargeFor(item)));
+  const agreedKey = JSON.stringify([items.map((item) => [item.variantId, item.quantity]), zoneId, coupon?.code ?? ""]);
+  const agreed = serverTotals?.key === agreedKey ? serverTotals : null;
+  const deliveryKnown = Boolean(zone) || everywhere.size === 1;
+  const delivery = agreed ? agreed.deliveryCharge : zone ? chargeFor(zone) : everywhere.size === 1 ? [...everywhere][0] : 0;
+  const discount = agreed ? agreed.discount : (coupon?.discount ?? 0);
   const bankOn = Boolean(settings?.bankDepositEnabled);
   const hint = freeDeliveryHint(subtotal, Number(settings?.freeDeliveryThreshold ?? 0));
 
-  const total = Math.max(0, subtotal + delivery - (coupon?.discount ?? 0));
+  const total = agreed ? agreed.total : Math.max(0, subtotal + delivery - discount);
 
   async function applyCoupon(code: string, silent = false) {
     if (!code.trim() || (couponLock.current && !silent)) return;
@@ -310,18 +220,19 @@ export default function CheckoutPage() {
     event.preventDefault();
     if (submitLock.current) return; // a second tap in the same frame must not start a second request
     const values = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    // Re-derive from the form's actual current values rather than trusting React state alone here
-    // — the autofill-detection fix above (onAutofill/:-webkit-autofill) covers the normal case, but
-    // FormData always reflects what's really in the DOM regardless of whether that fired, so this
-    // is the backstop that keeps a real, filled-in phone number from ever being wrongly blocked.
-    const formPhoneValid = (values.customerPhone ?? "").replace(/\D/g, "").length >= 10;
-    const formEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.customerEmail ?? "");
-    if (!formPhoneValid && !formEmailValid) {
-      setError("Enter your phone number or email so we can reach you.");
+    // The form's own values, not React's state, decide what is missing: a browser that filled the fields in by itself may not have told React.
+    const found = checkoutProblems({ ...values, zone: zoneId });
+    setProblems(found);
+    const first = CHECKOUT_FIELDS.find((field) => found[field]);
+    if (first) {
+      setError(found[first] ?? "");
+      const input = formRef.current?.querySelector<HTMLElement>(`[data-field="${first}"] :is(input, textarea, button)`);
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (!formPhoneValid && !(formEmailValid && otpToken)) {
-      setError("Verify your email before placing the order.");
+    if (humanCheckKey && !humanToken) {
+      setError("Please complete the “I am human” check above the button first.");
       return;
     }
     submitLock.current = true;
@@ -336,13 +247,22 @@ export default function CheckoutPage() {
           zoneId,
           paymentMethod: bankOn ? payment : "cod",
           couponCode: coupon?.code,
-          otpToken,
+          expectedTotal: total,
+          turnstileToken: humanToken || undefined,
           items: items.map(({ variantId, quantity }) => ({ variantId, quantity })),
         }),
       });
       const data = await response.json();
       if (!response.ok) {
         setError(data.error ?? "The order could not be placed.");
+        if (data.totalChanged) {
+          // Show the new prices and the new total in the summary; pressing the button again agrees to them.
+          const prices = new Map((data.prices as Array<{ variantId: string; price: number }>).map((entry) => [entry.variantId, entry.price]));
+          const repriced = items.map((item) => ({ ...item, price: prices.get(item.variantId) ?? item.price }));
+          setItems(repriced);
+          writeCart(repriced);
+          setServerTotals({ key: agreedKey, total: data.total, deliveryCharge: data.deliveryCharge, discount: data.discount });
+        }
       } else {
         setResult(data as OrderResult);
         setOrderPhone(values.customerPhone ?? "");
@@ -368,13 +288,13 @@ export default function CheckoutPage() {
     } finally {
       submitLock.current = false;
       setBusy(false);
+      if (humanCheckKey) setHumanRound((round) => round + 1); // the answer may have been used up
     }
   }
 
   // Google Customer Reviews opt-in — only after a successful order that actually has an email
-  // (Google requires it as a field, and email is now optional at checkout — see the phone/email
-  // OTP logic above). Sets up the callback the platform.js script invokes once loaded via its
-  // ?onload=renderOptIn query param, same pattern as Turnstile's onTurnstileSuccess above.
+  // (Google requires it as a field, and email is optional at checkout). Sets up the callback the platform.js script invokes once loaded via its
+  // ?onload=renderOptIn query param.
   useEffect(() => {
     if (!result?.customerEmail || !GOOGLE_MERCHANT_ID) return;
     (window as Window & { renderOptIn?: () => void }).renderOptIn = () => {
@@ -420,7 +340,7 @@ export default function CheckoutPage() {
           <h1>
             Thank you.
             <br />
-            Your order is confirmed.
+            We have received your order.
           </h1>
           <div>
             <span>Order number</span>
@@ -428,9 +348,8 @@ export default function CheckoutPage() {
             <CopyButton value={result.orderNumber} label="Copy" doneMessage="Order number copied" />
           </div>
           <p>
-            {result.customerEmail
-              ? "We've sent a confirmation to your email."
-              : "We've sent a confirmation to your WhatsApp."}
+            {sentMessage(result.sent)}{" "}
+            {result.paymentMethod === "bank_deposit" ? "Please send the payment and upload the receipt below. We confirm the order as soon as it is checked." : `We will call or message you${orderPhone ? ` on ${orderPhone}` : ""} to confirm it before it is sent.`}
             {result.discount > 0 && <> Your coupon saved you {money.format(result.discount)}.</>}
           </p>
           {result.customerEmail && GOOGLE_MERCHANT_ID && (
@@ -521,127 +440,115 @@ export default function CheckoutPage() {
             </Link>
           </div>
         ) : (
-          <form onSubmit={submit} className="checkout-layout">
+          <form ref={formRef} onSubmit={submit} className="checkout-layout" noValidate>
             <div className="checkout-fields">
               <fieldset>
                 <legend>01 · Contact</legend>
                 <div className="checkout-grid">
-                  <label>
+                  <label data-field="customerName">
                     <span>Full name *</span>
-                    <input required name="customerName" autoComplete="name" />
+                    <input required name="customerName" autoComplete="name" aria-invalid={Boolean(problems.customerName)} onChange={() => solved("customerName")} />
+                    {problems.customerName && <small className="field-problem">{problems.customerName}</small>}
                   </label>
-                  <label>
-                    <span>Phone / WhatsApp {!emailValid && "*"}</span>
+                  <label data-field="customerPhone">
+                    <span>Mobile number (WhatsApp) *</span>
                     <input
+                      required
+                      type="tel"
+                      inputMode="tel"
                       name="customerPhone"
                       autoComplete="tel"
-                      placeholder="+923001234567"
+                      placeholder={PHONE_EXAMPLE}
                       value={customerPhone}
-                      onChange={(event) => setCustomerPhone(event.target.value)}
+                      aria-invalid={Boolean(problems.customerPhone)}
+                      onChange={(event) => {
+                        setCustomerPhone(event.target.value);
+                        solved("customerPhone");
+                      }}
                       onAnimationStart={onAutofill(setCustomerPhone)}
                     />
+                    {problems.customerPhone && <small className="field-problem">{problems.customerPhone}</small>}
                   </label>
-                  <label className="field-wide">
-                    <span>Email {!phoneValid && "*"}</span>
-                    <input
-                      type="email"
-                      name="customerEmail"
-                      autoComplete="email"
-                      value={customerEmail}
-                      onChange={(event) => onEmailChange(event.target.value)}
-                      onAnimationStart={onAutofill(onEmailChange)}
-                      readOnly={Boolean(otpToken)}
-                    />
+                  <label className="field-wide" data-field="customerEmail">
+                    <span>Email (optional)</span>
+                    <input type="email" name="customerEmail" autoComplete="email" aria-invalid={Boolean(problems.customerEmail)} onChange={() => solved("customerEmail")} />
+                    {problems.customerEmail && <small className="field-problem">{problems.customerEmail}</small>}
                   </label>
-                  <small className="field-wide checkout-contact-hint">Enter your phone number or email — at least one is required.</small>
-                  {emailOtpRequired && (
-                  <div className="field-wide checkout-otp">
-                    {TURNSTILE_SITE_KEY && !otpToken && (
-                      <>
-                        <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer />
-                        <div className="cf-turnstile" data-sitekey={TURNSTILE_SITE_KEY} data-callback="onTurnstileSuccess" />
-                      </>
-                    )}
-                    {otpToken ? (
-                      <p className="checkout-otp-verified">✓ Email verified</p>
-                    ) : !otpSent ? (
-                      <button
-                        type="button"
-                        className="text-link"
-                        disabled={!emailValid || otpBusy || Boolean(TURNSTILE_SITE_KEY) && !turnstileToken}
-                        onClick={requestOtp}
-                      >
-                        {otpBusy ? (
-                          <span className="busy-label">
-                            <span className="spinner" aria-hidden="true" /> Sending…
-                          </span>
-                        ) : (
-                          "Send verification code"
-                        )}
-                      </button>
-                    ) : (
-                      <div className="checkout-otp-verify">
-                        <label htmlFor="checkout-otp">
-                          <span>Enter the 6-digit code</span>
-                          <input
-                            id="checkout-otp"
-                            autoComplete="one-time-code"
-                            inputMode="numeric"
-                            maxLength={6}
-                            value={otpCode}
-                            onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                            placeholder="000000"
-                          />
-                        </label>
-                        <button type="button" className="text-link" disabled={otpCode.length !== 6 || otpBusy} onClick={verifyOtpCode}>
-                          {otpBusy ? (
-                            <span className="busy-label">
-                              <span className="spinner" aria-hidden="true" /> Verifying…
-                            </span>
-                          ) : (
-                            "Verify code"
-                          )}
-                        </button>
-                        <button type="button" className="text-link" disabled={otpCooldown > 0 || otpBusy} onClick={requestOtp}>
-                          {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : "Resend code"}
-                        </button>
-                      </div>
-                    )}
-                    {otpMessage && <p className="checkout-otp-message">{otpMessage}</p>}
-                  </div>
-                  )}
+                  <small className="field-wide checkout-contact-hint">We call or message this number to confirm your order.</small>
                 </div>
               </fieldset>
               <fieldset>
                 <legend>02 · Delivery address</legend>
                 <div className="checkout-grid">
-                  <label className="field-wide">
+                  <label className="field-wide" data-field="address">
                     <span>Complete address *</span>
-                    <textarea required name="address" rows={3} autoComplete="street-address" />
+                    <textarea required name="address" rows={3} autoComplete="street-address" aria-invalid={Boolean(problems.address)} onChange={() => solved("address")} />
+                    {problems.address && <small className="field-problem">{problems.address}</small>}
                   </label>
-                  <label>
+                  <label data-field="city">
                     <span>City *</span>
-                    <input required name="city" autoComplete="address-level2" onChange={(event) => setCity(event.target.value)} />
-                  </label>
-                  <label>
-                    <span>Province *</span>
-                    <ThemedSelect name="province" required label="Province" value={province} onChange={setProvince} placeholder="Choose province" options={PROVINCES.map((item) => ({ value: item, label: item }))} />
-                  </label>
-                  <label className="field-wide">
-                    <span>Delivery zone *</span>
-                    <ThemedSelect
-                      name="zone"
+                    <input
                       required
-                      label="Delivery zone"
-                      value={zoneId}
-                      onChange={setManualZone}
-                      options={zones.map((item) => {
-                        const charge = chargeFor(item);
-                        return { value: item.id, label: item.name, hint: `${charge ? money.format(charge) : "Free delivery"} · ${item.estimatedDaysMin}–${item.estimatedDaysMax} days` };
-                      })}
+                      name="city"
+                      autoComplete="address-level2"
+                      value={city}
+                      aria-invalid={Boolean(problems.city)}
+                      onChange={(event) => {
+                        setCity(event.target.value);
+                        solved("city");
+                      }}
+                      onAnimationStart={onAutofill(setCity)}
                     />
-                    {locationNote && <small className="lp-note">{locationNote}</small>}
+                    {problems.city && <small className="field-problem">{problems.city}</small>}
                   </label>
+                  <label data-field="province">
+                    <span>Province *</span>
+                    <ThemedSelect
+                      name="province"
+                      required
+                      label="Province"
+                      value={province}
+                      onChange={(value) => {
+                        setProvince(value);
+                        solved("province");
+                      }}
+                      placeholder="Choose province"
+                      options={PROVINCES.map((item) => ({ value: item, label: item }))}
+                    />
+                    {problems.province && <small className="field-problem">{problems.province}</small>}
+                  </label>
+                  {mustChooseZone ? (
+                    <label className="field-wide" data-field="zone">
+                      <span>Delivery area *</span>
+                      <ThemedSelect
+                        name="zone"
+                        required
+                        label="Delivery area"
+                        placeholder="Choose your delivery area"
+                        value={zoneId}
+                        onChange={(value) => {
+                          setManualZone(value);
+                          solved("zone");
+                        }}
+                        options={zones.map((item) => {
+                          const charge = chargeFor(item);
+                          return { value: item.id, label: item.name, hint: `${charge ? money.format(charge) : "Free delivery"} · ${item.estimatedDaysMin}–${item.estimatedDaysMax} days` };
+                        })}
+                      />
+                      <small>We could not find an area for “{city.trim()}”. Check the spelling, or choose the area closest to you.</small>
+                      {problems.zone && <small className="field-problem">{problems.zone}</small>}
+                    </label>
+                  ) : (
+                    <p className="field-wide checkout-area" aria-live="polite">
+                      {zone ? (
+                        <>
+                          Delivery area: <strong>{zone.name}</strong>. {delivery ? money.format(delivery) : "Free delivery"}, {zone.estimatedDaysMin}–{zone.estimatedDaysMax} days.
+                        </>
+                      ) : (
+                        "Enter your city and province to see the delivery charge and time."
+                      )}
+                    </p>
+                  )}
                 </div>
               </fieldset>
               <fieldset>
@@ -699,7 +606,6 @@ export default function CheckoutPage() {
                         autoComplete="off"
                         value={couponInput}
                         onChange={(event) => setCouponInput(event.target.value.toUpperCase())}
-                        placeholder="e.g. WELCOME10"
                       />
                     </label>
                     <button
@@ -726,7 +632,7 @@ export default function CheckoutPage() {
               </label>
             </div>
             <aside className="checkout-summary">
-              <p className="eyebrow">Your order</p>
+              <h2 className="summary-title">Your order</h2>
               {items.map((item) => (
                 <div className="checkout-line" key={item.variantId}>
                   <span>
@@ -745,22 +651,23 @@ export default function CheckoutPage() {
                 </p>
                 <p>
                   <span>Delivery</span>
-                  <strong>{delivery ? money.format(delivery) : "Complimentary"}</strong>
+                  <strong>{!deliveryKnown ? "Choose your city" : delivery ? money.format(delivery) : "Free"}</strong>
                 </p>
                 {hint && <p className="free-hint"><span>{hint}</span></p>}
-                {coupon && coupon.discount > 0 && (
+                {coupon && discount > 0 && (
                   <p>
                     <span>Coupon ({coupon.code})</span>
-                    <strong>−{money.format(coupon.discount)}</strong>
+                    <strong>−{money.format(discount)}</strong>
                   </p>
                 )}
                 <p>
-                  <span>Total</span>
+                  <span>{deliveryKnown ? "Total" : "Total before delivery"}</span>
                   <strong>{money.format(total)}</strong>
                 </p>
               </div>
-              {error && <p className="checkout-error">{error}</p>}
-              <button className="add-button" disabled={busy || !zoneId || !canPlaceOrder}>
+              {humanCheckKey && <HumanCheck siteKey={humanCheckKey} round={humanRound} onToken={setHumanToken} />}
+              {error && <p className="checkout-error" role="alert">{error}</p>}
+              <button className="add-button" disabled={busy}>
                 {busy ? (
                   <span className="busy-label">
                     <span className="spinner spinner-light" aria-hidden="true" /> Placing order…
@@ -770,44 +677,12 @@ export default function CheckoutPage() {
                 )}
                 <span>→︎</span>
               </button>
-              {!canPlaceOrder && (
-                <small className="checkout-otp-hint">
-                  {emailValid ? "Verify your email above to place the order." : "Enter your phone number or email to place the order."}
-                </small>
-              )}
               <small>
                 By placing the order, you agree to the store terms and reservation policy. Not the right fit?{" "}
                 <Link href="/policies/returns">See our return policy</Link>.
               </small>
             </aside>
           </form>
-        )}
-        {showPhonePopup && (
-          <div className="phone-otp-popup" role="dialog" aria-modal="true" aria-label="Skip email verification">
-            <div className="phone-otp-popup-card">
-              <button type="button" className="phone-otp-popup-close" aria-label="Close" onClick={dismissPhonePopup}>
-                ×
-              </button>
-              <p className="phone-otp-popup-title">Skip email verification</p>
-              <p>Enter your WhatsApp number to avoid email OTP verification.</p>
-              <input
-                id="checkout-customer-phone"
-                aria-label="WhatsApp number"
-                type="tel"
-                autoComplete="tel"
-                value={customerPhone}
-                onChange={(event) => setCustomerPhone(event.target.value)}
-                placeholder="+923001234567"
-                autoFocus
-              />
-              <button type="button" className="button button-dark" disabled={!phoneValid} onClick={dismissPhonePopup}>
-                Use this number
-              </button>
-              <button type="button" className="text-link" onClick={dismissPhonePopup}>
-                Continue with email verification instead
-              </button>
-            </div>
-          </div>
         )}
       </section>
     </main>

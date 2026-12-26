@@ -479,7 +479,6 @@
 .lp-pin span { display: block; width: 28px; height: 28px; margin: 0 auto; background: #1b1714; border: 3px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
 .leaflet-container { font: inherit; }
 .checkout-total p.free-hint { color: #b9d9c4; font-size: 11px; }
-.lp-note { color: var(--muted); font-size: 12px; }
 
 /* ---- Floating buttons: flags, and a small ✕ on each ---- */
 /* Floating buttons that tuck against the screen edge: they slide out of the way and leave a small tab to bring them back. */
@@ -521,6 +520,10 @@
 .active-filters button:hover { border-color: var(--ink); }
 .active-filters .clear-all { border-color: transparent; background: transparent; text-decoration: underline; color: var(--muted); }
 .shop-empty { padding: 60px 0; text-align: center; color: var(--muted); display: grid; gap: 16px; justify-items: center; }
+.empty-cats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.empty-cats a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font-size: 14px; text-decoration: none; }
+.empty-cats a:hover { border-color: var(--ink); }
+.empty-wa { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 600; text-decoration: underline; }
 .fp-scrim { position: fixed; inset: 0; z-index: 120; background: rgba(17, 17, 17, .42); opacity: 0; pointer-events: none; transition: opacity .2s; }
 .fp-scrim.is-open { opacity: 1; pointer-events: auto; }
 .fp { position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 100%); display: flex; flex-direction: column; background: #fff; box-shadow: -16px 0 50px rgba(0, 0, 0, .2); transform: translateX(100%); transition: transform .25s ease; outline: 0; }

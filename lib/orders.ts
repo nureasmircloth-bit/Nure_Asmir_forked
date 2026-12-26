@@ -1,4 +1,5 @@
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { returnCouponUse } from "@/lib/coupons";
 import { db } from "@/db";
 import { nowMs } from "@/db/sql-compat";
 import { inventoryMovements, orderItems, orderStatusHistory, orders, productVariants } from "@/db/schema";
@@ -26,19 +27,22 @@ export async function expireReservations(): Promise<void> {
   }
 }
 
+/** True while a payment receipt is waiting for the owner to look at it: such an order is never cancelled for being late. */
+const receiptWaiting = sql`exists (select 1 from payment_proofs pp where pp.order_id = ${orders.id} and pp.status = 'pending')`;
+
 async function expireReservationBatch(): Promise<number> {
   const now = new Date();
   const expired = await db
     .select({ id: orders.id })
     .from(orders)
-    .where(and(lt(orders.reservationExpiresAt, now), eq(orders.orderStatus, "pending_confirmation")))
+    .where(and(lt(orders.reservationExpiresAt, now), eq(orders.orderStatus, "pending_confirmation"), sql`not ${receiptWaiting}`))
     .limit(50);
 
   for (const order of expired) {
     const cancelled = await db
       .update(orders)
       .set({ orderStatus: "cancelled", updatedAt: now, cancelledAt: now, cancelReason: "expired", cancelledBy: "system" })
-      .where(and(eq(orders.id, order.id), eq(orders.orderStatus, "pending_confirmation")))
+      .where(and(eq(orders.id, order.id), eq(orders.orderStatus, "pending_confirmation"), sql`not ${receiptWaiting}`))
       .returning({ id: orders.id });
     if (cancelled.length === 0) continue; // a concurrent run already handled this order
 
@@ -51,6 +55,7 @@ async function expireReservationBatch(): Promise<number> {
     });
 
     await releaseOrderReservation(order.id, "Reservation expired", "system", now);
+    await returnCouponUse(db, order.id);
     announceOrderEvent(order.id, "cancelled", "system");
   }
   return expired.length;

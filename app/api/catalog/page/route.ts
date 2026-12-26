@@ -1,5 +1,5 @@
 import { parseFilters } from "@/lib/catalog-filters";
-import { CATALOG_PAGE_SIZE, countCatalogProducts, getCatalogProducts, toCard, type CatalogQuery } from "@/lib/commerce";
+import { CATALOG_PAGE_SIZE, countCatalogProducts, getCatalogProducts, getPriceBands, toCard, type CatalogQuery } from "@/lib/commerce";
 
 const MAX_PAGE = 200;
 
@@ -25,12 +25,14 @@ export async function GET(request: Request) {
   };
   const sort = (SORTS.has(sortParam) ? sortParam : "newest") as CatalogQuery["sort"];
 
-  const [items, total] = await Promise.all([
+  const [items, total, bands] = await Promise.all([
     getCatalogProducts({ ...scope, sort, limit: CATALOG_PAGE_SIZE, offset: (page - 1) * CATALOG_PAGE_SIZE }),
     countCatalogProducts(scope),
+    // (only the first page needs to know which quick price buttons to offer; without the shopper's own filters, or picking one would hide the others)
+    page === 1 ? getPriceBands({ ...scope, filters: undefined } as CatalogQuery) : undefined,
   ]);
   return Response.json(
-    { products: items.map(toCard), total, page, pageSize: CATALOG_PAGE_SIZE },
+    { products: items.map(toCard), total, page, pageSize: CATALOG_PAGE_SIZE, bands },
     { headers: { "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=300" } },
   );
 }

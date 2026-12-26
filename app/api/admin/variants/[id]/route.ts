@@ -11,6 +11,7 @@ import { variantSnapshot } from "@/lib/admin/snapshots";
 import { isUniqueViolation } from "@/lib/db/errors";
 import { ensureDefaultSize } from "@/lib/default-size";
 import { stockChangedMessage } from "@/lib/stock-edit";
+import { zeroPriceProblem } from "@/lib/price-rule";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
   const [existing] = await db.select().from(productVariants).where(eq(productVariants.id, id)).limit(1);
   if (!existing) return Response.json({ error: "Variant not found." }, { status: 404 });
+
+  const noPrice = await zeroPriceProblem(existing.productId, data.price);
+  if (noPrice) return Response.json({ error: noPrice }, { status: 400 });
 
   const guardStock = data.stockQuantity !== undefined && data.expectedStock !== undefined;
   if (guardStock && existing.stockQuantity !== data.expectedStock) return Response.json({ error: stockChangedMessage(data.expectedStock!, existing.stockQuantity) }, { status: 409 });

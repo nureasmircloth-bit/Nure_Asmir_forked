@@ -24,6 +24,7 @@ import {
   releaseIdempotencyKey,
 } from "@/lib/idempotency";
 import { cleanPhone } from "@/lib/slug";
+import { toStoredMobile } from "@/lib/phone";
 
 export const MAX_ITEMS_PER_ORDER = 20;
 export const MAX_QTY_PER_ITEM = 100;
@@ -213,7 +214,7 @@ export function resolveOrder(raw: unknown, catalog: Catalog, consumed?: Map<stri
   const input = parsed.data;
   const errors: string[] = [];
 
-  const phone = cleanPhone(input.customerPhone);
+  const phone = toStoredMobile(input.customerPhone) ?? cleanPhone(input.customerPhone); // (a number from another country stays as typed)
   if (phone.replace(/\D/g, "").length < 10) errors.push("customerPhone: enter a valid phone number (at least 10 digits)");
 
   const email = input.customerEmail ? input.customerEmail.trim().toLowerCase() : null;

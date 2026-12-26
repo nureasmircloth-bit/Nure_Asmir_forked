@@ -6,6 +6,7 @@ import { flashSaleProducts, flashSales } from "@/db/schema";
 import { getAdminUser } from "@/lib/auth/admin-auth";
 import { auditLogEntry } from "@/lib/admin/audit";
 import { saleSchema } from "@/lib/flash-sale-schema";
+import { saleWarning } from "@/lib/flash-sale-warning";
 
 export const dynamic = "force-dynamic";
 
@@ -47,5 +48,5 @@ export async function POST(request: Request) {
     for (const part of chunked(data.productIds, 40)) await db.insert(flashSaleProducts).values(part.map((productId) => ({ saleId: sale.id, productId })));
   }
   await auditLogEntry({ actorEmail: admin.email, action: "flash-sale.create", entityType: "flash_sale", entityId: sale.id, detail: { name: data.name } });
-  return Response.json({ sale: { ...sale, productIds: data.appliesToAll ? [] : data.productIds } }, { status: 201 });
+  return Response.json({ sale: { ...sale, productIds: data.appliesToAll ? [] : data.productIds }, warning: await saleWarning(data) }, { status: 201 });
 }

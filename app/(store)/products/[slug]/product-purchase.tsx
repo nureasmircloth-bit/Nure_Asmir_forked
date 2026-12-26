@@ -30,6 +30,7 @@ export function ProductPurchase({
   whatsappChatUrl,
   deliveryText,
   productUrl,
+  promise,
 }: {
   product: CatalogProduct;
   colors: string[];
@@ -47,6 +48,8 @@ export function ProductPurchase({
   whatsappChatUrl: string;
   deliveryText: string;
   productUrl: string;
+  /** One line under the buttons: how to pay, what delivery costs, exchanges (from Settings). */
+  promise: string;
 }) {
   const router = useRouter();
   const sizeRow = useRef<HTMLDivElement>(null);
@@ -115,9 +118,9 @@ export function ProductPurchase({
     setMessage("");
     track("added_to_bag", { product: product.slug, price: selected.price, buy_now: buyNow });
     if (buyNow) {
-      setPhase("buying"); // stays locked until the cart page replaces this one
+      setPhase("buying"); // stays locked until the checkout replaces this page
       startLoader();
-      router.push("/cart");
+      router.push("/checkout");
       return;
     }
     setPhase("adding");
@@ -241,12 +244,13 @@ export function ProductPurchase({
         <button className="buy-button" type="button" disabled={blocked} onClick={() => add(true)} aria-busy={phase === "buying"}>
           {phase === "buying" ? (
             <span className="busy-label">
-              <i className="spinner" aria-hidden="true" /> Opening your bag…
+              <i className="spinner" aria-hidden="true" /> Opening checkout…
             </span>
           ) : (
             "Buy it now"
           )}
         </button>
+        <p className="purchase-promise">{promise}</p>
         </>
       )}
       {message && (

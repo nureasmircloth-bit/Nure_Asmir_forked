@@ -89,15 +89,15 @@ test.describe("product page: sizes, bag, double-taps", () => {
     expect(await cartCountInHeader(page)).toBe(2);
   });
 
-  test("'Buy it now' pressed repeatedly opens the bag once with one piece and shows a spinner", async ({ page }) => {
+  test("'Buy it now' pressed repeatedly goes straight to checkout with one piece and shows a spinner", async ({ page }) => {
     await openProduct(page, "olive-cargo-pants");
     await pickSize(page, "34");
     const buy = page.getByRole("button", { name: /Buy it now/ });
     await buy.click();
     await buy.click({ force: true, noWaitAfter: true }).catch(() => {});
-    await expect(page).toHaveURL(/\/cart/);
-    await expect(page.locator(".cart-lines article")).toHaveCount(1);
-    await expect(page.locator(".quantity-control span")).toHaveText("1");
+    await expect(page).toHaveURL(/\/checkout/);
+    await expect(page.locator(".checkout-line")).toHaveCount(1);
+    await expect(page.locator(".checkout-line")).toContainText("Qty 1");
   });
 
   test("sold-out sizes are visibly disabled and cannot be picked", async ({ page }) => {

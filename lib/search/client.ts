@@ -4,6 +4,7 @@
 
 import { liteClient } from "algoliasearch/lite";
 import { isQuotaError } from "./quota";
+import { looksLikeCode, normaliseCode } from "./terms";
 import type { SearchHit, SearchResult } from "./types";
 
 const APP_ID = process.env.NEXT_PUBLIC_ALGOLIA_APP_ID;
@@ -64,7 +65,9 @@ function loadLocalEngine(): Promise<LocalEngine> {
 
 type AlgoliaHit = { objectID: string; name: string; slug: string; price: number; priceOnRequest?: boolean; comingSoon?: boolean; imageUrl: string | null; category: string; _highlightResult?: { name?: { value: string } } };
 
-export async function searchProducts(term: string, limit = 8): Promise<SearchResult> {
+export async function searchProducts(typed: string, limit = 8): Promise<SearchResult> {
+  const isCode = looksLikeCode(typed);
+  const term = isCode ? normaliseCode(typed) : typed; // "SUT 0204" and "sut-0204" are stored as sut0204
   const useLocal = FORCED_LOCAL || !algolia || Date.now() < Math.max(localUntil(), memoryUntil);
   if (!useLocal && algolia) {
     try {
@@ -83,6 +86,11 @@ export async function searchProducts(term: string, limit = 8): Promise<SearchRes
       });
       countAlgoliaSearch(true);
       const result = response.results[0] as { hits: AlgoliaHit[]; nbHits?: number };
+      // An article number Algolia does not know (its list may be older than the shop's) is looked up in the shop's own list before saying "nothing found".
+      if (!result.hits.length && isCode) {
+        const own = await loadLocalEngine().catch(() => null);
+        if (own) return { engine: "local", ...own.search(typed, limit) };
+      }
       return {
         engine: "algolia",
         total: result.nbHits ?? result.hits.length,
@@ -94,5 +102,5 @@ export async function searchProducts(term: string, limit = 8): Promise<SearchRes
     }
   }
   const engine = await loadLocalEngine();
-  return { engine: "local", ...engine.search(term, limit) };
+  return { engine: "local", ...engine.search(typed, limit) };
 }

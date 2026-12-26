@@ -330,7 +330,7 @@ export function ProofButtons({ proofId, status }: { proofId: string; status: str
       </button>
       {status === "pending" && (
         <>
-          <ApiButton url={`/api/admin/payment-proofs/${proofId}`} method="PATCH" body={{ status: "approved" }} label="Payment is correct" busyLabel="Saving…" size="sm" variant="primary" success="Payment marked as received." />
+          <ApiButton url={`/api/admin/payment-proofs/${proofId}`} method="PATCH" body={{ status: "approved" }} label="Payment is correct" busyLabel="Saving…" size="sm" variant="primary" success={(data) => (typeof data.notice === "string" ? data.notice : "Payment marked as received.")} />
           <button
             type="button"
             className="a-btn a-btn-sm a-btn-danger"
@@ -348,6 +348,9 @@ export function ProofButtons({ proofId, status }: { proofId: string; status: str
             Not correct
           </button>
         </>
+      )}
+      {status === "approved" && (
+        <ApiButton url={`/api/admin/payment-proofs/${proofId}`} method="PATCH" body={{ status: "rejected" }} label="Payment is not correct after all" busyLabel="Saving…" size="sm" variant="danger" success={(data) => (typeof data.notice === "string" ? data.notice : "Receipt marked as not correct. The order is not paid again.")} />
       )}
     </div>
   );

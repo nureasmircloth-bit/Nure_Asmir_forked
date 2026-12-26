@@ -1,11 +1,14 @@
 import { isPracticeRequest } from "@/lib/practice-context";
 import { trackedFetch } from "@/lib/usage";
+import { toLocalMobile } from "@/lib/phone";
 const GRAPH_VERSION = "v21.0";
 
 /** Normalizes a Pakistani number to the digits-only international format WhatsApp's API requires
  * (e.g. "923001234567", no "+", no leading "0"). Checkout accepts free-text phone entry — customers
  * type "0300...", "+92300...", "92300..." interchangeably — so this can't assume any one shape. */
 export function toWhatsAppPhone(rawPhone: string): string {
+  const mobile = toLocalMobile(rawPhone); // every way of typing a Pakistani mobile number, "0092…" included
+  if (mobile) return `92${mobile.slice(1)}`;
   const digits = rawPhone.replace(/\D/g, "");
   if (digits.startsWith("92")) return digits;
   if (digits.startsWith("0")) return `92${digits.slice(1)}`;

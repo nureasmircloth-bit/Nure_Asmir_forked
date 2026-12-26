@@ -4,6 +4,7 @@
 import { algoliasearch } from "algoliasearch";
 import type MiniSearch from "minisearch";
 import { isQuotaError } from "./quota";
+import { looksLikeCode, normaliseCode } from "./terms";
 import type { SearchDoc } from "./types";
 import { counted } from "@/lib/usage";
 
@@ -26,7 +27,7 @@ export async function searchProductIds(query: string, limit = 48): Promise<{ ids
       const client = counted("algolia", algoliasearch(appId, key));
       const { hits } = await client.searchSingleIndex<{ objectID: string }>({
         indexName: process.env.NEXT_PUBLIC_ALGOLIA_INDEX_NAME || "nure_asmir_products",
-        searchParams: { query, hitsPerPage: limit, attributesToRetrieve: ["objectID"] },
+        searchParams: { query: looksLikeCode(query) ? normaliseCode(query) : query, hitsPerPage: limit, attributesToRetrieve: ["objectID"] },
       });
       return { ids: hits.map((hit) => hit.objectID), engine: "algolia" };
     } catch (error) {

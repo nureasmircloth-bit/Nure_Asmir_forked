@@ -91,13 +91,26 @@ test.describe("storefront overhaul", () => {
       await page.mouse.click(5, 300);
       await expect(list).toHaveCount(0);
 
-      const zone = page.getByRole("combobox", { name: "Delivery zone" });
-      await zone.click();
-      const options = page.getByRole("listbox", { name: "Delivery zone" }).getByRole("option");
-      expect(await options.count()).toBeGreaterThanOrEqual(3);
-      await expect(options.first()).toContainText(/days/);
-      await options.nth(1).click();
-      await expect(zone).toContainText("Lahore");
+      // the delivery area only has to be chosen for a place no area covers
+      const zone = page.getByRole("combobox", { name: "Delivery area" });
+      await expect(zone).toHaveCount(0);
+      await expect(page.locator(".checkout-total")).toContainText("Choose your city");
+      const [{ provinces }] = (await sql`select provinces from delivery_zones where name = 'Rest of Pakistan'`) as Array<{ provinces: unknown }>;
+      try {
+        await sql`update delivery_zones set provinces = '[]' where name = 'Rest of Pakistan'`;
+        await page.reload();
+        await page.locator('input[name="city"]').fill("Nowhere");
+        await province.click();
+        await page.getByRole("option", { name: "Gilgit-Baltistan" }).click();
+        await zone.click();
+        const options = page.getByRole("listbox", { name: "Delivery area" }).getByRole("option");
+        expect(await options.count()).toBeGreaterThanOrEqual(3);
+        await expect(options.first()).toContainText(/days/);
+        await options.nth(1).click();
+        await expect(zone).toContainText("Lahore");
+      } finally {
+        await sql`update delivery_zones set provinces = ${typeof provinces === "string" ? provinces : JSON.stringify(provinces)} where name = 'Rest of Pakistan'`;
+      }
     });
 
     test("a province must be chosen: the order is not sent without it", async ({ page }) => {
@@ -121,8 +134,8 @@ test.describe("storefront overhaul", () => {
       await page.locator('input[name="city"]').fill("Lahore");
       await page.getByRole("combobox", { name: "Province" }).click();
       await page.getByRole("option", { name: "Punjab" }).click();
-      await expect(page.getByRole("combobox", { name: "Delivery zone" })).toContainText("Lahore & Islamabad");
-      await expect(page.getByText("Delivery area set to Lahore & Islamabad")).toBeVisible();
+      await expect(page.locator(".checkout-area")).toContainText("Delivery area: Lahore & Islamabad");
+      await expect(page.locator(".checkout-total")).not.toContainText("Choose your city");
     });
 
     test("the delivery charge and the 'add Rs. X more' hint follow the owner's rule", async ({ page }) => {
@@ -131,11 +144,11 @@ test.describe("storefront overhaul", () => {
       const price = (await variantBySku(SKU)).price;
       if (price < 10000) {
         await expect(summary).toContainText(`Add Rs. ${(10000 - price).toLocaleString("en-PK")} more to get free delivery`);
-        await expect(summary.getByText("Complimentary")).toHaveCount(0);
+        await expect(summary.getByText("Free", { exact: true })).toHaveCount(0);
       }
       await sql`update site_settings set free_delivery_threshold = ${price} where id = 'store'`;
       await page.reload();
-      await expect(page.locator(".checkout-total")).toContainText("Complimentary", { timeout: 20_000 });
+      await expect(page.locator(".checkout-total").getByText("Free", { exact: true })).toBeVisible({ timeout: 20_000 });
       await expect(page.locator(".checkout-total").getByText(/more to get free delivery/)).toHaveCount(0);
       await sql`update site_settings set free_delivery_threshold = 10000, delivery_mode = 'flat', flat_delivery_charge = 175 where id = 'store'`;
       await page.reload();
