@@ -31,7 +31,7 @@ test.describe("shopping on a phone", () => {
 
   test("forgetting the size gets a calm hint under the sizes, and picking one clears it", async ({ page }) => {
     await page.goto("/products/olive-cargo-pants");
-    await page.getByRole("button", { name: "Add to bag" }).click();
+    await page.locator(".purchase-block").getByRole("button", { name: "Add to bag" }).click();
     const hint = page.locator(".size-hint");
     await expect(hint).toBeVisible();
     await expect(hint).toContainText(/choose a size/i);
@@ -45,7 +45,7 @@ test.describe("shopping on a phone", () => {
     await page.goto("/products/tan-leather-belt");
     await expect(page.getByRole("radio")).toHaveCount(0);
     await expect(page.locator(".choice-row-plain")).toContainText("One size");
-    await page.getByRole("button", { name: "Add to bag" }).click();
+    await page.locator(".purchase-block").getByRole("button", { name: "Add to bag" }).click();
     await expect(page.locator(".cart-toast")).toContainText("Added to your bag");
     await page.evaluate(() => localStorage.removeItem("nure-asmir-cart"));
 
@@ -61,7 +61,7 @@ test.describe("shopping on a phone", () => {
     await page.goto("/products/olive-cargo-pants");
     await page.evaluate(() => localStorage.removeItem("nure-asmir-cart"));
     await page.getByRole("radio", { name: "34", exact: true }).click();
-    const add = page.getByRole("button", { name: /Add to bag|Adding|Added/ });
+    const add = page.locator(".purchase-block").getByRole("button", { name: /Add to bag|Adding|Added/ });
     await add.dblclick({ delay: 20 });
     await expect(page.getByRole("button", { name: /Adding/ })).toBeVisible();
     const toast = page.locator(".cart-toast");

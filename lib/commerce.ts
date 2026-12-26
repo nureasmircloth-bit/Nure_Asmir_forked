@@ -1,3 +1,4 @@
+import { photoLabel } from "@/lib/new-arrival";
 import { hasFilters, sizeRank, type CatalogFilters } from "@/lib/catalog-filters";
 import { cache } from "react";
 import { and, asc, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
@@ -269,6 +270,7 @@ export async function getCatalogProducts(query: CatalogQuery = {}): Promise<Cata
       name: products.name,
       type: products.typeLabel,
       badge: products.badge,
+      newArrivalUntil: products.newArrivalUntil,
       description: products.description,
       shortDescription: products.shortDescription,
       material: products.material,
@@ -318,7 +320,7 @@ export async function getCatalogProducts(query: CatalogQuery = {}): Promise<Cata
     saleEndsAt: sale?.sale.endsAt.toISOString(),
     saleName: sale?.sale.name,
     color: row.color,
-    badge: row.badge ?? "",
+    badge: photoLabel(row.badge, row.newArrivalUntil),
     sku: row.sku,
     imageUrl: row.imageKey ? imageUrlFor(row.imageKey, row.imageWidths) : undefined,
     blurDataUrl: row.blurDataUrl ?? undefined,
@@ -363,6 +365,7 @@ export async function getProductBySlug(slug: string): Promise<CatalogProduct | n
       name: products.name,
       type: products.typeLabel,
       badge: products.badge,
+      newArrivalUntil: products.newArrivalUntil,
       description: products.description,
       shortDescription: products.shortDescription,
       material: products.material,
@@ -465,7 +468,7 @@ export async function getProductBySlug(slug: string): Promise<CatalogProduct | n
     compareAtPrice: defaultVariant?.compareAtPrice,
     saleEndsAt: defaultVariant?.saleEndsAt,
     color: defaultVariant?.color ?? "",
-    badge: row.badge ?? "",
+    badge: photoLabel(row.badge, row.newArrivalUntil),
     sku: defaultVariant?.sku ?? "",
     imageUrl: images[0]?.url,
     blurDataUrl: images[0]?.blurDataUrl,
@@ -559,6 +562,7 @@ export async function getCollectionBySlug(
       name: products.name,
       type: products.typeLabel,
       badge: products.badge,
+      newArrivalUntil: products.newArrivalUntil,
       featured: products.featured,
       priceOnRequest: products.priceOnRequest,
       comingSoon: products.comingSoon,
@@ -601,7 +605,7 @@ export async function getCollectionBySlug(
       compareAtPrice: sales.get(row.id)?.originalPrice ?? row.compareAtPrice ?? undefined,
       saleEndsAt: sales.get(row.id)?.sale.endsAt.toISOString(),
       color: row.color,
-      badge: row.badge ?? "",
+      badge: photoLabel(row.badge, row.newArrivalUntil),
       sku: row.sku,
       imageUrl: row.imageKey ? imageUrlFor(row.imageKey, row.imageWidths) : undefined,
       blurDataUrl: row.blurDataUrl ?? undefined,

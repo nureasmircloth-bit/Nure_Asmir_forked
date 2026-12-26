@@ -104,7 +104,7 @@ function TrackOrderForm() {
             <p className="eyebrow">{result.order.orderNumber}</p>
             <h2>{result.order.orderStatus.replaceAll("_", " ")}</h2>
             <span>
-              PKR {result.order.total.toLocaleString("en-PK")} · {result.order.paymentStatus === "paid" ? "Paid" : "Payment pending"}
+              Rs. {result.order.total.toLocaleString("en-PK")} · {result.order.paymentStatus === "paid" ? "Paid" : "Payment pending"}
             </span>
             {pushSupport() === "available" && !pushOn && (
               <p>
@@ -165,7 +165,7 @@ function TrackOrderForm() {
                     {item.variantName} · Qty {item.quantity}
                   </small>
                 </span>
-                <strong>PKR {item.lineTotal.toLocaleString("en-PK")}</strong>
+                <strong>Rs. {item.lineTotal.toLocaleString("en-PK")}</strong>
               </p>
             ))}
           </div>

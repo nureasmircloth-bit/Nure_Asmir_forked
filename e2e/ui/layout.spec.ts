@@ -49,7 +49,7 @@ test("product page: size chips, Add to bag and Buy now are thumb-sized and reach
 
   await page.getByRole("radio", { name: "32", exact: true }).click();
   for (const name of [/Add to bag/, /Buy it now/]) {
-    const button = page.getByRole("button", { name });
+    const button = page.locator(".purchase-block").getByRole("button", { name });
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     // Park the button at the very bottom of the screen – exactly where the floating WhatsApp / currency
     // widgets live – and make sure a real tap still lands on it (Playwright refuses obstructed clicks).
@@ -127,7 +127,7 @@ test("no unexpected console errors while browsing a typical session", async ({ p
   await page.goto("/");
   await page.goto("/products/olive-cargo-pants");
   await page.getByRole("radio", { name: "34", exact: true }).click();
-  await page.getByRole("button", { name: "Add to bag" }).click();
+  await page.locator(".purchase-block").getByRole("button", { name: "Add to bag" }).click();
   await page.goto("/cart");
   await page.goto("/checkout");
   expect(errors).toEqual([]);

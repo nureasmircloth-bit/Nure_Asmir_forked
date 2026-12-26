@@ -99,7 +99,7 @@ export function OrderHelp({ orderNumber, orderStatus, phone, actions, refund, to
         <div className="order-help-card">
           <h3>Refund</h3>
           <p>
-            <strong>PKR {refund.amount.toLocaleString("en-PK")}</strong> — {REFUND_TEXT[refund.status] ?? refund.status}
+            <strong>Rs. {refund.amount.toLocaleString("en-PK")}</strong> — {REFUND_TEXT[refund.status] ?? refund.status}
           </p>
           <small>Reason: {refundReasonLabel(refund.reason)}</small>
           {refund.adminNote && <p>Message from us: “{refund.adminNote}”</p>}
@@ -160,7 +160,7 @@ export function OrderHelp({ orderNumber, orderStatus, phone, actions, refund, to
           <h3>{panel === "payout" ? "Where should we send your refund?" : `Refund for order ${orderNumber}`}</h3>
           {panel === "refund" && (
             <>
-              <p className="order-help-muted">Refund amount: PKR {total.toLocaleString("en-PK")}</p>
+              <p className="order-help-muted">Refund amount: Rs. {total.toLocaleString("en-PK")}</p>
               <label>
                 <span>What went wrong?</span>
                 <FieldSelect name="reason" label="What went wrong?" placeholder="Choose a reason" options={REFUND_REASONS.filter((reason) => reason.value !== "order_cancelled").map((reason) => ({ value: reason.value, label: reason.label }))} />

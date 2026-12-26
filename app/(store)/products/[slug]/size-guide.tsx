@@ -34,7 +34,7 @@ const PANTS = {
 const isPants = (product: Pick<CatalogProduct, "type" | "category" | "name">) => /pant|trouser|jean|chino|cargo/i.test(`${product.type} ${product.category} ${product.name}`);
 
 /** "Size guide" link beside the size choice; opens a table of measurements for this kind of product. */
-export function SizeGuideLink({ product }: { product: Pick<CatalogProduct, "type" | "category" | "name" | "sizeChartUrl"> }) {
+export function SizeGuideLink({ product, helpLink }: { product: Pick<CatalogProduct, "type" | "category" | "name" | "sizeChartUrl">; /** opens a WhatsApp chat about sizes */ helpLink: string }) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const dialog = useRef<HTMLDivElement>(null);
@@ -81,7 +81,7 @@ export function SizeGuideLink({ product }: { product: Pick<CatalogProduct, "type
               </table>
               <p className="size-guide-note">{guide.note}</p>
               </>)}
-              {!product.sizeChartUrl && <p className="size-guide-note">Between two sizes? Choose the larger one for a relaxed fit. Not sure — message us on WhatsApp and we will help you pick.</p>}
+              {!product.sizeChartUrl && <p className="size-guide-note">Between two sizes? Choose the larger one for a relaxed fit. Not sure? <a href={helpLink} target="_blank" rel="noopener noreferrer">Message us on WhatsApp</a> and we will help you pick.</p>}
             </div>
           </div>
         </Portal>

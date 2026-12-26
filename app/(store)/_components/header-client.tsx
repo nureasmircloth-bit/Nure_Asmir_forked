@@ -211,7 +211,7 @@ export function HeaderClient({
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((prev) => !prev)}
           >
-            {menuOpen ? Icon.close : Icon.menu}
+            {Icon.menu}
           </button>
           <button ref={searchButtonRef} type="button" className="icon-btn hdr-search-btn" aria-label="Search" onClick={openSearch}>
             {Icon.search}
@@ -263,6 +263,7 @@ export function HeaderClient({
             <span className="drawer-new-pill">New</span>
           </Link>
           {categories.map((category) => renderNode(category, 0))}
+          <Link href="/shop" onClick={closeAll} className="drawer-nav-item">Shop all</Link>
           <Link href="/about" onClick={closeAll} className="drawer-nav-item">Our story</Link>
           <Link href="/track-order" onClick={closeAll} className="drawer-nav-item">Track order</Link>
           <Link href="/contact" onClick={closeAll} className="drawer-nav-item">Contact</Link>

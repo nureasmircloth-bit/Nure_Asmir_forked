@@ -797,12 +797,12 @@ export function ProductEditor({ categories, product, variants: initialVariants, 
           </label>
           <div className="a-field">
             <label htmlFor="pe-badge">
-              Small label on the photo <Hint text="A little tag in the corner of the product photo, like “New” or “Bestseller”." />
+              Small label on the photo <Hint text="A little tag in the corner of the product photo, like “Bestseller”. “New” appears by itself for 30 days when you tick “New arrival” above, so you do not need to choose it." />
             </label>
             <select id="pe-badge" value={form.badge} onChange={setField("badge")}>
               {BADGES.map((badge) => (
                 <option key={badge} value={badge}>
-                  {badge || "None"}
+                  {badge === "New" ? "New (automatic now)" : badge || "None"}
                 </option>
               ))}
             </select>
