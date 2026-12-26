@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
 
 /** Storage names are the old "hide" names on purpose: a shopper who hid a button before this update finds it tucked at the edge, not lost. */
@@ -109,6 +110,8 @@ function EdgeHandle({ tucked, name, side, onToggle }: { tucked: boolean; name: s
 /** Wrapper that gives a floating button the tuck behaviour (slide to the edge, entrance animation, swipe). */
 export function EdgeWidget({ storageKey, side, name, className, children, onTuck }: { storageKey: string; side: "left" | "right"; name: string; className: string; children: ReactNode; onTuck?: () => void }) {
   const widget = useEdgeWidget(storageKey, side);
+  const pathname = usePathname();
+  if (/^\/checkout(\/|$)/.test(pathname ?? "")) return null; // nothing floats over the order form
   return (
     <div className={`edge-widget edge-${side} ${className}${widget.tucked ? " is-tucked" : ""}${widget.away ? " is-away" : ""}${widget.ready ? " is-ready" : ""}`} {...widget.swipe}>
       <div className="edge-body" inert={widget.tucked}>

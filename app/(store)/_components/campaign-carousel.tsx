@@ -22,8 +22,8 @@ const fallback: CampaignSlide = {
 /** Full-width image banner. The campaign artwork carries its own typography (as on the benchmark
  * site), so slides are just art + a link; the whole banner is clickable. Desktop/mobile crops are
  * art-directed through <picture> when a slide has a separate mobile image. */
-export function CampaignCarousel({ slides }: { slides: CampaignSlide[] }) {
-  const items = slides.length ? slides : [fallback];
+export function CampaignCarousel({ slides }: { slides: Array<CampaignSlide & { /** shown on phones, with a "Shop now" button */ title?: string }> }) {
+  const items: typeof slides = slides.length ? slides : [fallback];
   // `prev` is the slide that is leaving: it stays fully visible underneath while the new one fades in on top, so the banner never dips to the background colour between two pictures.
   const [view, setView] = useState({ active: 0, prev: -1 });
   const active = view.active;
@@ -170,7 +170,13 @@ export function CampaignCarousel({ slides }: { slides: CampaignSlide[] }) {
                 />
                 )}
               </picture>
-              <Link href={item.ctaHref} className="banner-link" tabIndex={index === active ? 0 : -1} aria-label={item.ctaLabel || "Shop now"} />
+              <Link href={item.ctaHref} className="banner-link" tabIndex={index === active ? 0 : -1} aria-label={item.title ? `${item.title}: shop now` : item.ctaLabel || "Shop now"}>
+                {/* Phones only (see storefront-ux.css): the photos carry no words there, so nothing said what a banner opens. */}
+                <span className="banner-words">
+                  {item.title && <strong>{item.title}</strong>}
+                  <span>Shop now</span>
+                </span>
+              </Link>
             </div>
           );
         })}

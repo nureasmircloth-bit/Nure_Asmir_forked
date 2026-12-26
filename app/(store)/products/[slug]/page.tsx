@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getActiveCategories, getCatalogProducts, getDeliverySummary, getProductBySlug, getPublicSettings, toCard } from "@/lib/commerce";
+import { RELATED_MIN, relatedPieces } from "@/lib/related";
 import { unavailableProductDestination } from "@/lib/unavailable-product";
 import { BRAND, siteOrigin } from "@/lib/brand";
 import { jsonLdHtml } from "@/lib/json-ld";
@@ -49,8 +50,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const canonicalUrl = `${origin}/products/${product.slug}`;
   // "You may also like" is extra: if the database hiccups while loading it, try once more and otherwise show the product without it rather than an error page.
   const loadRelated = () => getCatalogProducts({ categorySlug: product.category, limit: 11 });
-  const relatedProducts = await loadRelated().catch(() => loadRelated()).catch(() => []);
-  const related = relatedProducts.filter((entry) => entry.slug !== product.slug).slice(0, 10).map(toCard);
+  const relatedLists = [await loadRelated().catch(() => loadRelated()).catch(() => [])];
+  if (relatedPieces(relatedLists, product.slug).length < RELATED_MIN) {
+    // A small category: pieces from the category around it, then the newest of the whole shop, fill the row.
+    const categories = await getActiveCategories().catch(() => []);
+    const around = categories.find((category) => category.id === categories.find((own) => own.slug === product.category)?.parentId);
+    relatedLists.push(...(await Promise.all([around ? getCatalogProducts({ categorySlug: around.slug, limit: 8 }).catch(() => []) : [], getCatalogProducts({ limit: 8 }).catch(() => [])])));
+  }
+  const related = relatedPieces(relatedLists, product.slug).map(toCard);
 
   const breadcrumbJsonLd = {
     "@context": "https://schema.org",

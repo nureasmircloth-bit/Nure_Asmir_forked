@@ -29,9 +29,16 @@ test.describe("every page renders cleanly", () => {
   }
 
   test("unknown URLs give a 404 page, not a crash", async ({ page }) => {
-    const response = await page.goto("/products/does-not-exist");
-    expect(response?.status()).toBe(404);
-    await expect(page.locator("body")).toContainText(/not found|404/i);
+    for (const path of ["/no-such-page", "/deep/down/no-such-page", "/collections/no-such-category"]) {
+      const response = await page.goto(path);
+      expect(response?.status(), path).toBe(404);
+      await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+      await expect(page.locator("header.site-header")).toBeVisible(); // the shop's menu stays, so nobody is stuck
+      await expect(page.getByRole("navigation", { name: "Categories" }).getByRole("link").first()).toBeVisible();
+    }
+    await page.locator(".missing-search input").fill("shirt");
+    await page.locator(".missing-search input").press("Enter");
+    await expect(page).toHaveURL(/\/search\?q=shirt/);
   });
 });
 
@@ -75,17 +82,17 @@ test.describe("product page: sizes, bag, double-taps", () => {
 
   test("must choose a size; adding twice by double-tap adds one piece, not two", async ({ page }) => {
     await openProduct(page, "olive-cargo-pants");
-    await page.getByRole("button", { name: "Add to bag" }).click();
+    await page.locator(".purchase-block").getByRole("button", { name: "Add to bag" }).click();
     await expect(page.locator(".size-hint")).toContainText(/choose a size/i);
 
     await pickSize(page, "32");
-    const add = page.getByRole("button", { name: /Add to bag/ });
+    const add = page.locator(".purchase-block").getByRole("button", { name: /Add to bag/ });
     await add.dblclick();
     await expect(page.getByRole("button", { name: /Added to bag/ })).toBeVisible();
     expect(await cartCountInHeader(page)).toBe(1);
     // After the short lock lifts, a deliberate second add works.
-    await expect(page.getByRole("button", { name: "Add to bag" })).toBeEnabled({ timeout: 3000 });
-    await page.getByRole("button", { name: "Add to bag" }).click();
+    await expect(page.locator(".purchase-block").getByRole("button", { name: "Add to bag" })).toBeEnabled({ timeout: 3000 });
+    await page.locator(".purchase-block").getByRole("button", { name: "Add to bag" }).click();
     expect(await cartCountInHeader(page)).toBe(2);
   });
 

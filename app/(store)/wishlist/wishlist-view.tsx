@@ -62,7 +62,7 @@ export function WishlistView() {
   const visible = (products ?? []).filter((product) => ids.includes(product.id));
   return (
     <section className="shop-shell">
-      {support !== "unsupported" && (
+      {support !== "unsupported" && (visible.length > 0 || alertsOn) && (
         <div className="wish-alerts">
           <button type="button" className="button button-dark" disabled={toggle.pending || support === "blocked"} onClick={switchAlerts} aria-busy={toggle.pending}>
             {toggle.pending ? (
@@ -101,7 +101,14 @@ export function WishlistView() {
       {visible.length > 0 && (
         <div className="product-grid">
           {visible.map((product) => (
-            <ProductCard key={product.slug} product={product} />
+            <div key={product.slug} className="wish-item">
+              <ProductCard product={product} />
+              {!product.priceOnRequest && !product.comingSoon && product.stock > 0 && (
+                <Link className="wish-buy" href={`/products/${product.slug}`} aria-label={`Choose options and add ${product.name} to your bag`}>
+                  Choose &amp; add to bag
+                </Link>
+              )}
+            </div>
           ))}
         </div>
       )}

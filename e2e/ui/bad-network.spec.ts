@@ -50,7 +50,7 @@ test.describe("a bad connection, on a phone", () => {
       await size.click({ timeout: 5_000 });
       await expect(size).toHaveAttribute("aria-checked", "true", { timeout: 1_500 });
     }).toPass({ timeout: 120_000 });
-    await page.getByRole("button", { name: /Add to bag/ }).dblclick({ delay: 30 });
+    await page.locator(".purchase-block").getByRole("button", { name: /Add to bag/ }).dblclick({ delay: 30 });
     await expect(page.locator(".cart-toast")).toContainText("Added to your bag", { timeout: 20_000 });
     expect((await cartInStorage(page))[0].quantity).toBe(1);
     expect(errors.filter((line) => !/Failed to load resource|net::ERR/i.test(line))).toEqual([]);
@@ -60,11 +60,11 @@ test.describe("a bad connection, on a phone", () => {
     await page.goto("/products/olive-cargo-pants");
     await page.getByRole("radio", { name: "30", exact: true }).click();
     await network(page, { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
-    await page.getByRole("button", { name: /Add to bag/ }).click();
+    await page.locator(".purchase-block").getByRole("button", { name: /Add to bag/ }).click();
     await expect(page.locator(".cart-toast")).toContainText("Added to your bag");
     await page.locator(".cart-toast").getByRole("button", { name: "Undo" }).click();
     expect(await cartInStorage(page)).toHaveLength(0);
-    await page.getByRole("button", { name: /Add to bag/ }).click({ timeout: 10_000 });
+    await page.locator(".purchase-block").getByRole("button", { name: /Add to bag/ }).click({ timeout: 10_000 });
     await expect(page.locator(".cart-toast")).toContainText("1 of this in your bag");
     await network(page, FINE);
   });

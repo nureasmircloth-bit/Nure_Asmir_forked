@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Fragment } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { StoreFooter } from "../../_components/store-footer";
@@ -39,7 +40,7 @@ async function resolve(slug: string) {
   return null;
 }
 
-type Section = { node: Awaited<ReturnType<typeof getActiveCategories>>[number]; items: Awaited<ReturnType<typeof getCatalogProducts>>; depth: number; headOnly: boolean };
+type Section = { node: Awaited<ReturnType<typeof getActiveCategories>>[number]; items: Awaited<ReturnType<typeof getCatalogProducts>>; depth: number; headOnly: boolean; /** the row of products belongs to the block above it, which has the same name */ railOnly?: boolean };
 
 /** The sections of a category page, one by one in the owner's order. A category that has categories inside it (Shirts -> Formal -> Business) shows its own picture and words, then the sections of the categories inside it
  * (down to three levels); a category with nothing inside shows a row of its products. One with no products at all is left out. */
@@ -50,7 +51,11 @@ async function buildSections(all: Awaited<ReturnType<typeof getActiveCategories>
       .map(async (node): Promise<Section[]> => {
         const hasInner = depth < 2 && all.some((entry) => entry.parentId === node.id);
         const inner = hasInner ? await buildSections(all, node.id, depth + 1) : [];
-        if (inner.length > 0) return [{ node, items: [], depth, headOnly: true }, ...inner];
+        if (inner.length > 0) {
+          // "Formal Shirts" inside "Formal Shirts": the name and picture are shown once, with that inner category's products straight under them.
+          const twin = inner.find((part) => part.depth === depth + 1 && !part.headOnly && part.node.name.trim().toLowerCase() === node.name.trim().toLowerCase());
+          return [{ node, items: [], depth, headOnly: true }, ...(twin ? [{ ...twin, railOnly: true }] : []), ...inner.filter((part) => part !== twin)];
+        }
         const items = await getCatalogProducts({ categorySlug: node.slug, limit: 8 }).catch(() => []);
         return items.length > 0 ? [{ node, items, depth, headOnly: false }] : [];
       }),
@@ -97,6 +102,12 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   // A category that has categories inside it (Shirts -> Linen, Casual, Formal) opens as a run of sections, one per inner category in the owner's order:
   // its picture and words, then a row of its products. An inner category with no products yet is left out.
   const sections: Section[] = found.kind === "category" && found.children.length > 0 ? await buildSections(found.all, found.category.id, 0) : [];
+  // The same categories as small pictures for phones; one without its own picture shows its first product.
+  const tiles = sections.flatMap((section, index) => {
+    if (section.depth > 0) return [];
+    const picture = section.node.imageUrl ?? section.node.heroImageUrl ?? sections.slice(index).find((later) => later.items.length > 0)?.items[0].imageUrl;
+    return [{ slug: section.node.slug, name: section.node.name, picture }];
+  });
   const origin = siteOrigin();
   const categoryDiscount = found.kind === "category" ? ((await getCategoryDiscounts().catch(() => new Map<string, number>())).get(found.category.id) ?? 0) : 0;
   const breadcrumbJsonLd = {
@@ -140,16 +151,26 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
           </nav>
         )}
       </header>
-      {sections.map(({ node, items, depth, headOnly }, index) => (
+      {sections.length > 0 && (
+        // Phones (storefront-ux.css hides the tall sections there): one row of small pictures, then the products.
+        <nav className="sub-tiles" aria-label={`${found.title} categories`}>
+          {tiles.map((tile) => (
+            <Link key={tile.slug} href={`/collections/${tile.slug}`}>
+              <i>{tile.picture && <Image src={tile.picture} alt="" fill sizes="92px" />}</i>
+              {tile.name}
+            </Link>
+          ))}
+        </nav>
+      )}
+      {sections.map(({ node, items, depth, headOnly, railOnly }) => (
         <section key={node.id} className={`csec${depth > 0 ? " csec-sub" : ""}`} aria-label={node.name}>
-          <CollectionSectionHead
+          {!railOnly && <CollectionSectionHead
             name={node.name}
             description={node.description}
             imageUrl={node.heroImageUrl ?? node.imageUrl}
             blurDataUrl={node.heroImageUrl ? node.heroBlurDataUrl : node.blurDataUrl}
             href={`/collections/${node.slug}`}
-            priority={index === 0}
-          />
+          />}
           {!headOnly && <ProductRail lazy products={items.map(toCard)} />}
         </section>
       ))}

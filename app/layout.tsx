@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Figtree, Lato } from "next/font/google";
 import "./globals.css";
 import "./storefront.css";
+import "./storefront-ux.css";
 import { BRAND, normalizeOrigin, siteOrigin } from "@/lib/brand";
 import { getPublicSettings } from "@/lib/commerce";
 import { jsonLdHtml } from "@/lib/json-ld";

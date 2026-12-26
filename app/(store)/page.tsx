@@ -6,6 +6,7 @@ import { StoreFooter } from "./_components/store-footer";
 import { CampaignCarousel } from "./_components/campaign-carousel";
 import { getActiveCategories, getPublicSettings, getCampaignSlides, getCatalogProducts, getCategoryDiscounts, toCard } from "@/lib/commerce";
 import { StoreJsonLd } from "./_components/store-jsonld";
+import { bannerTitle } from "@/lib/banner-title";
 import { BRAND } from "@/lib/brand";
 import { BespokeButton } from "./_components/bespoke-button";
 import { whatsappMessageLink } from "@/lib/wa-link";
@@ -24,17 +25,20 @@ export const metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
   // Only what this page shows is read: the newest dozen and the owner's featured picks, never the whole catalogue.
-  const [products, featuredProducts, campaignSlides, categories, discounts, settings, blazers, suits, siteImages] = await Promise.all([
+  const [products, featuredProducts, campaignSlides, allCategories, discounts, settings, blazers, suits, siteImages] = await Promise.all([
     getCatalogProducts({ newArrivalsOnly: true, limit: 12 }),
     getCatalogProducts({ featuredOnly: true, limit: 8 }),
     getCampaignSlides(),
-    getActiveCategories().then((list) => topLevel(list).filter((entry) => entry.showOnHome)), // the cards are the top-level categories; the ones inside are reached from their page
+    getActiveCategories(),
     getCategoryDiscounts().catch(() => new Map<string, number>()),
     getPublicSettings(),
     getCatalogProducts({ categorySlug: "blazers", limit: 12 }).catch(() => []),
     getCatalogProducts({ categorySlug: "western-suits", limit: 24 }).catch(() => []),
     getSiteImages(),
   ]);
+  const mainCategories = topLevel(allCategories);
+  const categories = mainCategories.filter((entry) => entry.showOnHome); // the cards are the top-level categories; the ones inside are reached from their page
+  const otherCategories = mainCategories.filter((entry) => !entry.showOnHome);
   // the client picked the blue studio photograph (the green double-breasted suit) for laptop and phone; if that suit is ever removed, a dark blazer stands in
   const greenSuit = suits.map(toCard).find((card) => card.imageUrl && /green.*peak.*double/i.test(card.name));
   const atelierPiece = greenSuit ?? (() => { const list = blazers.map(toCard).filter((card) => card.imageUrl); return list.find((card) => /black.*textured.*notch/i.test(card.name)) ?? list.find((card) => /black|charcoal|navy|grey|dark/i.test(card.name)) ?? list[0]; })();
@@ -59,7 +63,7 @@ export default async function Home() {
     <main className="page-fade-in">
       <h1 className="sr-only">{BRAND.name} — {BRAND.descriptor}. {BRAND.tagline}.</h1>
       <StoreJsonLd />
-      <CampaignCarousel slides={campaignSlides} />
+      <CampaignCarousel slides={campaignSlides.map((slide) => ({ ...slide, title: bannerTitle(slide, allCategories) }))} />
 
 
       {categories.length > 0 && (
@@ -82,6 +86,17 @@ export default async function Home() {
               </Link>
             ))}
           </div>
+          {otherCategories.length > 0 && (
+            <details className="cat-more">
+              <summary>View all categories</summary>
+              <nav className="sub-chips" aria-label="More categories">
+                {otherCategories.map((category) => (
+                  <Link key={category.id} href={`/collections/${category.slug}`}>{category.name}</Link>
+                ))}
+                <Link href="/shop">Shop all</Link>
+              </nav>
+            </details>
+          )}
         </section>
       )}
 

@@ -9,7 +9,9 @@ import type { CatalogProduct, CatalogVariant } from "@/lib/commerce";
 import { addCartItem, readCart, updateCartItemQuantity } from "@/lib/cart";
 import { Price } from "../../_components/currency";
 import { Portal } from "../../_components/portal";
+import { BuyBar } from "./buy-bar";
 import { SizeGuideLink } from "./size-guide";
+import { sizeLabel } from "@/lib/size-label";
 import { track } from "@/lib/analytics";
 import { whatsappMessageLink } from "@/lib/wa-link";
 
@@ -53,6 +55,7 @@ export function ProductPurchase({
 }) {
   const router = useRouter();
   const sizeRow = useRef<HTMLDivElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [message, setMessage] = useState("");
   const [needSize, setNeedSize] = useState(false);
   const [sizeToast, setSizeToast] = useState(false);
@@ -170,8 +173,8 @@ export function ProductPurchase({
           <div className="choice-row">
             <span>Size</span>
             <span className="choice-row-end">
-              {selected?.size && <strong>{selected.size}</strong>}
-              <SizeGuideLink product={product} />
+              {selected?.size && <strong>{sizeLabel(selected.size)}</strong>}
+              <SizeGuideLink product={product} helpLink={whatsappMessageLink(whatsappNumber, whatsappChatUrl, `Assalam o Alaikum. Please help me choose my size for ${product.name}. ${productUrl}`)} />
             </span>
           </div>
           <div ref={sizeRow} className={`size-options${needSize && !selected ? " needs-size" : ""}`} role="radiogroup" aria-label="Size">
@@ -190,7 +193,7 @@ export function ProductPurchase({
                 }}
                 title={variant.available < 1 ? "Sold out" : undefined}
               >
-                {variant.size}
+                {variant.size && sizeLabel(variant.size)}
               </button>
             ))}
           </div>
@@ -223,7 +226,7 @@ export function ProductPurchase({
         </a>
       ) : (
         <>
-        <button className={`add-button${phase === "done" ? " is-done" : ""}`} type="button" disabled={blocked} onClick={() => add()} aria-busy={phase === "adding"}>
+        <button ref={addButton} className={`add-button${phase === "done" ? " is-done" : ""}`} type="button" disabled={blocked} onClick={() => add()} aria-busy={phase === "adding"}>
           {allSoldOut ? (
             "Sold out"
           ) : phase === "adding" ? (
@@ -307,6 +310,17 @@ export function ProductPurchase({
             </div>
           </div>
         </Portal>
+      )}
+      {!product.comingSoon && !product.priceOnRequest && !allSoldOut && (
+        <BuyBar
+          button={addButton}
+          price={(selected ?? colorVariants[0] ?? product).price}
+          size={selected?.size && sizeLabel(selected.size)}
+          chooses={!selected}
+          disabled={blocked}
+          busy={phase === "adding"}
+          onAdd={() => add()}
+        />
       )}
       {sizeToast && (
         <Portal>
