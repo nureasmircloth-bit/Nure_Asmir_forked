@@ -32,7 +32,7 @@ export async function announceStartedSales(): Promise<{ announced: number }> {
     const links = await db.select({ productId: flashSaleProducts.productId }).from(flashSaleProducts).where(eq(flashSaleProducts.saleId, sale.id));
     const saleProductIds = new Set(links.map((link) => link.productId));
     const label = sale.discountType === "percent" ? `${sale.discountValue}% off` : `Rs. ${sale.discountValue.toLocaleString("en-PK")} off`;
-    const until = sale.endsAt.toLocaleDateString("en-PK", { day: "numeric", month: "short" });
+    const until = sale.endsAt.toLocaleDateString("en-PK", { day: "numeric", month: "short", timeZone: "Asia/Karachi" });
 
     const devices = await db
       .select({ token: customerPushDevices.token, wishlist: customerPushDevices.wishlist, salesOptIn: customerPushDevices.salesOptIn })

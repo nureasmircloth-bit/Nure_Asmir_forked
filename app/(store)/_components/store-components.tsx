@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { CardProduct } from "@/lib/commerce";
@@ -229,27 +230,35 @@ export function ProductRail({ products, lazy = false }: { products: CardProduct[
   );
 }
 
+const HUMAN_CHECK_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+const HumanCheck = dynamic(() => import("./human-check").then((part) => part.HumanCheck), { ssr: false });
+
 export function NewsletterForm() {
   const [message, setMessage] = useState("");
   const action = useLockedAction();
+  // The human check is only fetched once somebody uses the box: every page has this form, and almost nobody needs it.
+  const [checking, setChecking] = useState(false);
+  const [round, setRound] = useState(0);
+  const [token, setToken] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const email = String(new FormData(form).get("email") ?? "");
     await action.run(async () => {
       try {
-        const response = await fetch("/api/newsletter", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
-        const result = (await response.json().catch(() => ({}))) as { error?: string };
-        setMessage(response.ok ? "Thank you — you're on the list." : result.error ?? "Please try again.");
+        const response = await fetch("/api/newsletter", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, turnstileToken: token || undefined }) });
+        const result = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
+        setMessage(response.ok ? result.message ?? "Please open the email we just sent you and confirm." : result.error ?? "Please try again.");
         if (response.ok) form.reset();
       } catch {
         setMessage("Could not reach the server. Please try again.");
       }
+      if (token) setRound((value) => value + 1); // an answer to the human check is good for one request
     });
   }
   return (
     <>
-      <form className="newsletter-form" onSubmit={submit}>
+      <form className="newsletter-form" onSubmit={submit} onFocus={() => setChecking(true)}>
         <label htmlFor="newsletter-email">
           <span className="sr-only">Email address</span>
           <input id="newsletter-email" name="email" type="email" required placeholder="Email address" autoComplete="email" />
@@ -258,6 +267,7 @@ export function NewsletterForm() {
           {action.pending ? <span className="spinner spinner-light" aria-label="Subscribing" /> : "Subscribe"}
         </button>
       </form>
+      {checking && HUMAN_CHECK_KEY && <HumanCheck siteKey={HUMAN_CHECK_KEY} round={round} onToken={setToken} />}
       <p className="form-message" aria-live="polite">
         {message}
       </p>

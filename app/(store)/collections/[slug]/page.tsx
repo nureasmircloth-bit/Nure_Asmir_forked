@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Fragment } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { StoreFooter } from "../../_components/store-footer";
 import { ProductListJsonLd } from "../../_components/product-list-jsonld";
 import { ShopGrid } from "../../shop/shop-grid";
@@ -10,6 +10,8 @@ import { CollectionSectionHead } from "../../_components/collection-section";
 import { ProductRail } from "../../_components/store-components";
 import { CATALOG_PAGE_SIZE, countCatalogProducts, getActiveCategories, getCatalogProducts, getCategoryDiscounts, getCollectionBySlug, getPriceBands, toCard } from "@/lib/commerce";
 import { BRAND, siteOrigin } from "@/lib/brand";
+import { switchedOffCategoryDestination } from "@/lib/unavailable-product";
+import { jsonLdHtml } from "@/lib/json-ld";
 import { getNonce } from "@/lib/nonce";
 import { ancestry, type TreeNode } from "@/lib/category-tree";
 
@@ -78,7 +80,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function CollectionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const found = await resolve(slug);
-  if (!found) notFound();
+  if (!found) {
+    // An old category address (Pants, Accessories) goes to the nearest live page, but only while the owner has that category switched off, and never as a permanent move.
+    const elsewhere = switchedOffCategoryDestination(slug, (await getActiveCategories()).map((category) => category.slug));
+    if (elsewhere) redirect(elsewhere);
+    notFound();
+  }
   const nonce = getNonce();
   const trail: TreeNode[] = found.kind === "category" ? found.trail : [{ id: slug, name: found.title, slug, parentId: null, sortOrder: 0 }];
 
@@ -103,7 +110,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
 
   return (
     <main className="page-fade-in">
-      <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
+      <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={jsonLdHtml(breadcrumbJsonLd)} />
       <ProductListJsonLd name={found.title} path={`/collections/${slug}`} products={products} />
       <header className="listing-head">
         <nav className="breadcrumb" aria-label="Breadcrumb">

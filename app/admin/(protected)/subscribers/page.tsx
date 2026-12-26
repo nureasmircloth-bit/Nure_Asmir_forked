@@ -10,7 +10,7 @@ export default async function AdminSubscribersPage() {
   const rows = await db.select().from(subscribers).orderBy(desc(subscribers.createdAt)).limit(1000);
   return (
     <>
-      <PageHeader title="Email list" intro="People who signed up on your website to hear about new arrivals and offers. They agreed to receive your emails." />
+      <PageHeader title="Email list" intro="People who signed up on your website to hear about new arrivals and offers. They confirm by e-mail first: an address that is still waiting for confirmation gets no emails from you." />
       <div className="a-card">
         {rows.length ? (
           <div className="a-table-wrap">
@@ -29,7 +29,7 @@ export default async function AdminSubscribersPage() {
                     <td>{subscriber.email}</td>
                     <td>{subscriber.firstName || "—"}</td>
                     <td>{fullDate(subscriber.consentAt)}</td>
-                    <td>{subscriber.status === "subscribed" ? "Subscribed" : "Unsubscribed"}</td>
+                    <td>{subscriber.status === "subscribed" ? "Subscribed" : subscriber.status === "pending" ? "Waiting for confirmation" : "Unsubscribed"}</td>
                   </tr>
                 ))}
               </tbody>

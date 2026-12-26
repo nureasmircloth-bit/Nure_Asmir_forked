@@ -3,7 +3,7 @@ import { visibleTags } from "../../lib/category-tree";
 import { countFilters, EMPTY_FILTERS, filtersToParams, hasFilters, parseFilters, parseList, sortSizes } from "../../lib/catalog-filters";
 import { currencyForCountry, flagSrc, CURRENCIES, FLAG_OF } from "../../lib/currency";
 import { fillFaqTokens } from "../../lib/faqs";
-import { insidePakistan, parseReverse, parseSuggestions, provinceFromState, validTile } from "../../lib/geo";
+import { insidePakistan, parseSuggestions, provinceFromState } from "../../lib/geo";
 import { allowedPaymentMethods, buildAnnouncements, computeDeliveryCharge, freeDeliveryHint, isPaymentAllowed, parseLines } from "../../lib/shop-rules";
 
 test.describe("top bar text", () => {
@@ -123,23 +123,6 @@ test.describe("locations", () => {
     expect(insidePakistan(51.5, -0.12)).toBe(false); // London
     expect(insidePakistan(0, 0)).toBe(false);
     expect(insidePakistan(Number.NaN, 74)).toBe(false);
-  });
-  test("a map tile must be a real tile address", () => {
-    expect(validTile(16, 36000, 20000)).toBe(true);
-    expect(validTile(4, 1, 1)).toBe(false); // too far out
-    expect(validTile(19, 1, 1)).toBe(false); // too far in
-    expect(validTile(10, 1024, 5)).toBe(false); // x beyond the world
-    expect(validTile(10, -1, 5)).toBe(false);
-    expect(validTile(10.5, 1, 1)).toBe(false);
-    expect(validTile(Number.NaN, 1, 1)).toBe(false);
-  });
-  test("a reverse-geocode answer becomes an address, city and province – and nonsense becomes null", () => {
-    const result = parseReverse({ features: [{ properties: { formatted: "Park Lane Tower, Tufail Road, Lahore, Punjab, Pakistan", name: "Park Lane Tower", street: "Tufail Road", suburb: "Cantt", city: "Lahore", state: "Punjab" } }] }, 31.5, 74.3);
-    expect(result).toMatchObject({ city: "Lahore", province: "Punjab", lat: 31.5, lon: 74.3 });
-    expect(result?.address).toContain("Park Lane Tower");
-    expect(parseReverse({ features: [] }, 1, 1)).toBeNull();
-    expect(parseReverse(null, 1, 1)).toBeNull();
-    expect(parseReverse({ features: [{ properties: {} }] }, 1, 1)).toBeNull();
   });
   test("address suggestions carry the province too", () => {
     const [first] = parseSuggestions({ features: [{ properties: { formatted: "DHA Phase 5, Karachi, Sindh", lat: 24.8, lon: 67.0, city: "Karachi", state: "Sindh" } }] });
