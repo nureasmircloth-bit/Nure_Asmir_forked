@@ -201,15 +201,17 @@ jobs:
           exit $status
 
       # The search index must match what was just deployed (a new field or setting in the search records would otherwise wait for the nightly rebuild).
-      # A failure here never fails the deploy: the nightly rebuild repeats it.
+      # A failure or a slow answer here never fails or holds up the deploy for long (a rebuild takes about four minutes): the nightly rebuild repeats it.
       - name: Refresh the search index
+        timeout-minutes: 12
+        continue-on-error: true
         if: ${{ (inputs.only || 'all') == 'all' || inputs.only == 'store' }}
         env:
           SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           for i in 1 2 3; do
-            if curl -sf -X GET "$SITE_URL/api/cron/search-reindex" -H "Authorization: Bearer $CRON_SECRET"; then echo; echo "search index rebuilt"; exit 0; fi
+            if curl -sf --max-time 600 -X GET "$SITE_URL/api/cron/search-reindex" -H "Authorization: Bearer $CRON_SECRET"; then echo; echo "search index rebuilt"; exit 0; fi
             sleep 15
           done
           echo "::warning::the search index could not be rebuilt after the deploy; the nightly rebuild will do it"
