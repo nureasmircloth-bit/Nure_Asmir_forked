@@ -93,7 +93,7 @@ export function NewOrderForm() {
             paymentMethod: form.payment,
             paymentStatus: form.payment === "bank_deposit" && form.paid ? "paid" : "pending",
             discount: discount || undefined,
-            notes: form.notes || undefined,
+            adminNotes: form.notes || undefined,
             items: lines.map((line) => ({ variantId: line.variant.id, quantity: line.quantity })),
           },
         }),
@@ -249,7 +249,7 @@ export function NewOrderForm() {
               <input id="no-email" type="email" value={form.email} onChange={set("email")} />
             </div>
             <div className="a-field wide">
-              <label htmlFor="no-notes">Note (optional)</label>
+              <label htmlFor="no-notes">Your private note (optional)</label>
               <input id="no-notes" value={form.notes} onChange={set("notes")} placeholder="Anything to remember about this order" />
             </div>
           </div>

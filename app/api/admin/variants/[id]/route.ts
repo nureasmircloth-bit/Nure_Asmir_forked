@@ -2,13 +2,15 @@ import { z } from "zod";
 import { checkStockAlerts } from "@/lib/stock-alerts";
 import { runInBackground } from "@/lib/background";
 import { syncProductSearch } from "@/lib/search/algolia";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { productVariants } from "@/db/schema";
 import { getAdminUser } from "@/lib/auth/admin-auth";
 import { auditLogEntry, requestIp } from "@/lib/admin/audit";
 import { variantSnapshot } from "@/lib/admin/snapshots";
 import { isUniqueViolation } from "@/lib/db/errors";
+import { ensureDefaultSize } from "@/lib/default-size";
+import { stockChangedMessage } from "@/lib/stock-edit";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +24,8 @@ const updateSchema = z.object({
   price: z.coerce.number().int().min(0).optional(),
   compareAtPrice: z.coerce.number().int().min(0).nullable().optional(),
   stockQuantity: z.coerce.number().int().min(0).optional(),
+  /** The stock the screen showed when it was opened: the new number is refused if the stored one has moved since. */
+  expectedStock: z.number().int().optional(),
   lowStockThreshold: z.coerce.number().int().min(0).optional(),
   isDefault: z.boolean().optional(),
   status: z.enum(["active", "archived"]).optional(),
@@ -39,13 +43,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const [existing] = await db.select().from(productVariants).where(eq(productVariants.id, id)).limit(1);
   if (!existing) return Response.json({ error: "Variant not found." }, { status: 404 });
 
-  // Enforce exactly one default variant per product: making this one default demotes the others.
-  if (data.isDefault === true) {
-    await db
-      .update(productVariants)
-      .set({ isDefault: false })
-      .where(eq(productVariants.productId, existing.productId));
-  }
+  const guardStock = data.stockQuantity !== undefined && data.expectedStock !== undefined;
+  if (guardStock && existing.stockQuantity !== data.expectedStock) return Response.json({ error: stockChangedMessage(data.expectedStock!, existing.stockQuantity) }, { status: 409 });
 
   let row;
   try {
@@ -66,7 +65,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         ...(data.status !== undefined ? { status: data.status } : {}),
         updatedAt: new Date(),
       })
-      .where(eq(productVariants.id, id))
+      .where(and(eq(productVariants.id, id), guardStock ? eq(productVariants.stockQuantity, data.expectedStock!) : undefined))
       .returning();
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -75,20 +74,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     throw error;
   }
 
-  // If this variant was explicitly un-defaulted, make sure the product still has exactly one default
-  // by promoting another active variant when none remain marked as default.
-  if (row && !row.isDefault) {
-    const siblings = await db
-      .select({ id: productVariants.id, isDefault: productVariants.isDefault })
-      .from(productVariants)
-      .where(eq(productVariants.productId, row.productId));
-    if (!siblings.some((v) => v.isDefault)) {
-      const fallback = siblings.find((v) => v.id !== row.id) ?? siblings[0];
-      if (fallback) {
-        await db.update(productVariants).set({ isDefault: true }).where(eq(productVariants.id, fallback.id));
-      }
-    }
+  if (!row) {
+    const [now] = await db.select({ stock: productVariants.stockQuantity }).from(productVariants).where(eq(productVariants.id, id)).limit(1);
+    return Response.json({ error: now && guardStock ? stockChangedMessage(data.expectedStock!, now.stock) : "Variant not found." }, { status: now ? 409 : 404 });
   }
+
+  // Exactly one active default size per product: making this one the default demotes the others; un-choosing or hiding it promotes another.
+  if (data.isDefault === true) await db.update(productVariants).set({ isDefault: false }).where(and(eq(productVariants.productId, existing.productId), ne(productVariants.id, id)));
+  if (data.isDefault !== undefined || data.status !== undefined) await ensureDefaultSize(existing.productId);
 
   await auditLogEntry({ actorEmail: admin.email, action: "variant.update", entityType: "variant", entityId: id, detail: data, before: variantSnapshot(existing), after: row ? variantSnapshot(row) : undefined, source: "admin", ip: requestIp(request) });
 
@@ -112,15 +105,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     .where(eq(productVariants.id, id))
     .returning();
 
-  if (existing.isDefault) {
-    const [fallback] = await db
-      .select({ id: productVariants.id })
-      .from(productVariants)
-      .where(eq(productVariants.productId, existing.productId));
-    if (fallback && fallback.id !== id) {
-      await db.update(productVariants).set({ isDefault: true }).where(eq(productVariants.id, fallback.id));
-    }
-  }
+  await ensureDefaultSize(existing.productId);
 
   await auditLogEntry({ actorEmail: admin.email, action: "variant.archive", entityType: "variant", entityId: id, before: variantSnapshot(existing), after: row ? variantSnapshot(row) : undefined, source: "admin", ip: requestIp(request) });
 

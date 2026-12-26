@@ -4,7 +4,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { orderItems, orderStatusHistory, orders, paymentProofs, productImages, refundRequests } from "@/db/schema";
 import { mediaUrl } from "@/lib/media-url";
-import { cancelBlockReason, cancelReasonLabel, customerFacingCourierStatus, STATUS_INFO } from "@/lib/order-rules";
+import { cancelBlockReason, cancelReasonLabel, courierStage, customerFacingCourierStatus, STATUS_INFO } from "@/lib/order-rules";
 import { codAmountFor, defaultWeightKg, isBookingUncertain } from "@/lib/courier";
 import { isTcsConfigured } from "@/lib/tcs";
 import { toWhatsAppPhone } from "@/lib/whatsapp";
@@ -86,6 +86,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             ? { title: "Overseas order: ship it yourself", text: "This parcel is never booked through TCS automatically. Send it with the courier you choose, then add the courier name and tracking number.", button: null }
             : { title: "Pack it and send it with TCS", text: "Pack the parcel, then book it with TCS to get a tracking number.", button: <BookTcsButton orderId={id} connected={connected} defaults={{ phone: order.customerPhone, city: order.city, address: order.address, cod: codAmountFor(order), pieces, weight: defaultWeightKg(pieces) }} /> };
       case "shipped":
+        if (courierStage(order.courierStatus) === "returned")
+          return { title: "This parcel is coming back", text: "TCS is returning it. When it is in your hands, check it and press the button: only then does the stock go back on the shelf (and a refund open, if it was paid).", button: <ApiButton url={`/api/admin/orders/${id}/status`} body={{ toStatus: "returned" }} label="The parcel came back" busyLabel="Saving…" variant="primary" size="lg" icon="refund" success="Marked as returned. The stock is back on the shelf." confirm={{ title: "Do you have the parcel?", body: "Press yes only when the parcel is back with you. The stock goes back on sale.", confirmLabel: "Yes, it is here" }} /> };
         return { title: "On its way to the customer", text: "TCS is delivering it. It will be marked Delivered automatically when TCS confirms. You can also mark it yourself.", button: <ApiButton url={`/api/admin/orders/${id}/status`} body={{ toStatus: "delivered" }} label="Mark as delivered" busyLabel="Saving…" variant="primary" icon="checkCircle" success="Marked as delivered." confirm={{ title: "Mark as delivered?", body: "Do this only when the customer has received the parcel.", confirmLabel: "Yes, delivered" }} /> };
       default:
         return null;
@@ -299,7 +301,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   </p>
                 )}
                 <CopyButton text={`${order.customerName}\n${order.customerPhone}\n${order.address}, ${order.city}`} label="Copy name, phone & address" />
-                {order.deliveryNotes && <p className="a-note" style={{ marginTop: 8 }}><Icon name="info" /><span>Customer note: {order.deliveryNotes}</span></p>}
+                {order.notes && <p className="a-note" style={{ marginTop: 8 }}><Icon name="info" /><span>The customer wrote: {order.notes}</span></p>}
+                {order.deliveryNotes && <p className="a-note" style={{ marginTop: 8 }}><Icon name="info" /><span>Note for the rider: {order.deliveryNotes}</span></p>}
               </div>
             </div>
           </section>
@@ -337,7 +340,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               ) : (
                 <p className="a-muted">{["confirmed", "processing", "packed"].includes(order.orderStatus) ? "Not booked yet. Use the green box on the left." : "No parcel has been booked for this order."}</p>
               )}
-              {order.courierAutoError && !tracking && <Note tone="warn">{order.courierAutoError}</Note>}
+              {order.courierAutoError && (!tracking || order.orderStatus === "cancelled") && <Note tone="warn">{order.courierAutoError}</Note>}
+              {order.orderStatus === "cancelled" && (tracking || isBookingUncertain(order)) && (
+                <ApiButton url={`/api/admin/orders/${id}/courier`} body={{ action: "parcel_cancelled" }} label="I cancelled it with the courier" busyLabel="Saving…" size="sm" icon="check" success="Done. The parcel is off this order." confirm={{ title: "Is the parcel cancelled?", body: "Press yes only after the courier shows it as cancelled. The tracking number is then taken off this order (it stays in the history).", confirmLabel: "Yes, it is cancelled" }} />
+              )}
             </div>
           </section>
 
@@ -365,7 +371,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               </h2>
             </header>
             <div className="a-card-pad">
-              <PrivateNote orderId={id} initial={order.notes ?? ""} />
+              <PrivateNote orderId={id} initial={order.adminNotes ?? ""} />
             </div>
           </section>
 

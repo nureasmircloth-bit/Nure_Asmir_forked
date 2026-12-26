@@ -365,13 +365,13 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** Stock/price update sheet: one row per product code. */
-export type UpdateRow = { row: number; sku: string; price: number | null; stock: number | null; oldPrice: number | null | undefined };
+export type UpdateRow = { row: number; sku: string; price: number | null; stock: number | null; /** the stock when the sheet was downloaded */ wasStock?: number; oldPrice: number | null | undefined };
 
 export function parseUpdateTable(table: unknown[][]): { rows: UpdateRow[]; problems: SheetProblem[] } {
   const problems: SheetProblem[] = [];
   const rows: UpdateRow[] = [];
   let header = -1;
-  let cols = { sku: -1, price: -1, stock: -1, old: -1 };
+  let cols = { sku: -1, price: -1, stock: -1, old: -1, was: -1 };
   for (let r = 0; r < Math.min(table.length, 15); r++) {
     const names = (table[r] ?? []).map(norm);
     const sku = names.findIndex((n) => ["product code", "code", "sku"].includes(n));
@@ -382,6 +382,7 @@ export function parseUpdateTable(table: unknown[][]): { rows: UpdateRow[]; probl
         price: names.findIndex((n) => ["price", "price pkr", "new price"].includes(n)),
         stock: names.findIndex((n) => ["in stock", "stock", "quantity", "new stock"].includes(n)),
         old: names.findIndex((n) => ["old price", "compare at price"].includes(n)),
+        was: names.findIndex((n) => n === "stock when downloaded"),
       };
       break;
     }
@@ -409,7 +410,8 @@ export function parseUpdateTable(table: unknown[][]): { rows: UpdateRow[]; probl
     }
     seen.add(sku.toLowerCase());
     const oldRaw = cols.old >= 0 ? String(line[cols.old] ?? "").trim() : undefined;
-    rows.push({ row: excelRow, sku, price, stock, oldPrice: oldRaw === undefined ? undefined : oldRaw === "" ? null : parseMoney(oldRaw) });
+    const was = cols.was >= 0 && String(line[cols.was] ?? "").trim() !== "" ? parseMoney(line[cols.was]) : null;
+    rows.push({ row: excelRow, sku, price, stock, ...(was === null ? {} : { wasStock: was }), oldPrice: oldRaw === undefined ? undefined : oldRaw === "" ? null : parseMoney(oldRaw) });
   }
   if (!rows.length && !problems.length) problems.push({ row: header + 2, message: "No rows to update were found." });
   return { rows, problems };

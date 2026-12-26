@@ -3,6 +3,9 @@
 
 import type { PlaceOrderInput } from "./admin-order-placement";
 
+/** Product codes of the example rows in the templates start with this. Such rows are never orders. */
+export const EXAMPLE_SKU = "EXAMPLE";
+
 export type OrderSheetColumn = {
   key: string;
   label: string;
@@ -49,6 +52,8 @@ function parseNumber(value: unknown): number | null {
   return Number.isFinite(n) ? Math.round(n) : null;
 }
 
+const EXAMPLE_NAMES = ["example ayesha khan", "example bilal ahmed"];
+
 export type ParsedOrderSheet = {
   orders: PlaceOrderInput[];
   problems: Array<{ row: number; message: string }>;
@@ -58,6 +63,8 @@ export type ParsedOrderSheet = {
 /**
  * Parses raw rows from an Excel or CSV sheet into structured PlaceOrderInput items.
  * Supports multiple items per order using the order group column or consecutive rows.
+ * A row that can not be read takes its whole order with it (nobody should get half an order), and the rows below it stay with that same left-out
+ * order: they are never added to the customer above.
  */
 export function parseOrderTable(table: unknown[][]): ParsedOrderSheet {
   const problems: Array<{ row: number; message: string }> = [];
@@ -147,6 +154,8 @@ export function parseOrderTable(table: unknown[][]): ParsedOrderSheet {
     groupKey: string;
     row: number;
     input: PlaceOrderInput;
+    /** Why this order is left out: a bad row (reported), or an example row of the template (silent). */
+    leftOut?: "problem" | "example";
   };
 
   const orders: DraftOrder[] = [];
@@ -167,41 +176,44 @@ export function parseOrderTable(table: unknown[][]): ParsedOrderSheet {
     const sku = getCell(row, "sku");
     const qtyVal = getNumber(row, "quantity");
 
-    if (!sku) {
-      problems.push({ row: rowNum, message: "Missing Product SKU." });
+    // First: whose row is it? An order with the same number, the order just above (no name and phone, or the same ones), or a new one.
+    const isExample = sku.toUpperCase().startsWith(EXAMPLE_SKU);
+    // (a real row is never part of an example order, even with the same number or right under it)
+    const joinable = (order: DraftOrder | null | undefined) => (order && (isExample || order.leftOut !== "example") ? order : null);
+    currentOrder = joinable(currentOrder);
+    const sameNumber = groupVal ? joinable(ordersByGroup.get(groupVal)) : null;
+    const isContinuationOfCurrent: boolean =
+      currentOrder !== null && !groupVal && ((!name && !phone) || (name === currentOrder.input.customerName && phone === currentOrder.input.customerPhone));
+    const owner: DraftOrder | null = sameNumber ?? (isContinuationOfCurrent ? currentOrder : null);
+
+    // Then: can it be read?
+    const wrong = !sku
+      ? "Missing Product SKU."
+      : isExample
+        ? null
+        : qtyVal === null || qtyVal <= 0
+          ? "Quantity must be an entered positive whole number (e.g. 1, 2, 3)."
+          : sameNumber && name && sameNumber.input.customerName && norm(name) !== norm(sameNumber.input.customerName)
+            ? `Conflicting customer name for Order #${groupVal}: "${name}" does not match existing "${sameNumber.input.customerName}".`
+            : sameNumber && phone && sameNumber.input.customerPhone && norm(phone) !== norm(sameNumber.input.customerPhone)
+              ? `Conflicting customer phone for Order #${groupVal}: "${phone}" does not match existing "${sameNumber.input.customerPhone}".`
+              : null;
+    // An example code under a customer who is not one of the template's: the owner forgot to type the real code.
+    const forgotten = isExample && Boolean(name || owner) && !EXAMPLE_NAMES.includes(norm(name || owner?.input.customerName));
+    if (wrong || isExample) {
+      const who = name || owner?.input.customerName;
+      if (wrong || forgotten) problems.push({ row: rowNum, message: `${wrong ?? `“${sku}” is the example code: type the real product code.`} The whole order${who ? ` of ${who}` : ""} is left out.` });
+      const left: DraftOrder = owner ?? { groupKey: groupVal, row: rowNum, input: { customerName: name, customerPhone: phone, city: "", province: "", address: "", paymentMethod: "cod", items: [] } };
+      if (left.leftOut !== "problem") left.leftOut = wrong || forgotten ? "problem" : "example";
+      if (groupVal) ordersByGroup.set(groupVal, left);
+      currentOrder = left;
       continue;
     }
+    const quantity = qtyVal as number;
 
-    if (qtyVal === null || qtyVal <= 0 || !Number.isInteger(qtyVal)) {
-      problems.push({ row: rowNum, message: "Quantity must be an entered positive whole number (e.g. 1, 2, 3)." });
-      continue;
-    }
-    const quantity = qtyVal;
-
-    // Check if this row belongs to an existing group across all previous rows
-    if (groupVal && ordersByGroup.has(groupVal)) {
-      const existing = ordersByGroup.get(groupVal)!;
-      if (name && existing.input.customerName && norm(name) !== norm(existing.input.customerName)) {
-        problems.push({ row: rowNum, message: `Conflicting customer name for Order #${groupVal}: "${name}" does not match existing "${existing.input.customerName}".` });
-        continue;
-      }
-      if (phone && existing.input.customerPhone && norm(phone) !== norm(existing.input.customerPhone)) {
-        problems.push({ row: rowNum, message: `Conflicting customer phone for Order #${groupVal}: "${phone}" does not match existing "${existing.input.customerPhone}".` });
-        continue;
-      }
-      existing.input.items.push({ sku, quantity });
-      currentOrder = existing;
-      continue;
-    }
-
-    // Check if this row belongs to current order without group key
-    const isContinuationOfCurrent =
-      Boolean(currentOrder) &&
-      !groupVal &&
-      ((!name && !phone) || (name === currentOrder?.input.customerName && phone === currentOrder?.input.customerPhone));
-
-    if (isContinuationOfCurrent && currentOrder) {
-      currentOrder.input.items.push({ sku, quantity });
+    if (owner) {
+      owner.input.items.push({ sku, quantity });
+      currentOrder = owner;
       continue;
     }
 
@@ -267,9 +279,10 @@ export function parseOrderTable(table: unknown[][]): ParsedOrderSheet {
     currentOrder = newOrder;
   }
 
+  const kept = orders.filter((order) => !order.leftOut);
   return {
-    orders: orders.map((o) => o.input),
+    orders: kept.map((o) => o.input),
     problems,
-    rowCount: orders.length,
+    rowCount: kept.length,
   };
 }

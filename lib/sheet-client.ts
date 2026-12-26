@@ -5,7 +5,7 @@
 // owner opens the product screens (a quiet prefetch) or presses a button. That keeps the admin fast to open and the server code small.
 
 import { parseCsv } from "./product-sheet";
-import { ORDER_SHEET_COLUMNS } from "./order-sheet";
+import { EXAMPLE_SKU, ORDER_SHEET_COLUMNS } from "./order-sheet";
 import { EXCELJS_URL } from "./vendor";
 import { buildProductWorkbook, GREEN, styleHeader } from "./product-sheet-workbook";
 
@@ -81,12 +81,12 @@ export async function downloadStockSheet(rows: StockExportRow[]) {
   const ExcelJS = await loadExcel();
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Stock and prices");
-  const headers = ["Product name (do not change)", "Size (do not change)", "Product code (do not change)", "Price (PKR)", "Old price (optional)", "In stock"];
-  ws.columns = [{ width: 38 }, { width: 18 }, { width: 26 }, { width: 14 }, { width: 18 }, { width: 12 }];
+  const headers = ["Product name (do not change)", "Size (do not change)", "Product code (do not change)", "Price (PKR)", "Old price (optional)", "In stock", "Stock when downloaded (do not change)"];
+  ws.columns = [{ width: 38 }, { width: 18 }, { width: 26 }, { width: 14 }, { width: 18 }, { width: 12 }, { width: 24 }];
   headers.forEach((text, i) => (ws.getRow(1).getCell(i + 1).value = text));
   styleHeader(ws, headers.length);
-  rows.forEach((row) => ws.addRow([row.product, row.size, row.sku, row.price, row.oldPrice ?? "", row.stock]));
-  for (let r = 2; r <= rows.length + 1; r++) for (let c = 1; c <= 3; c++) ws.getRow(r).getCell(c).font = { color: { argb: "FF777777" } };
+  rows.forEach((row) => ws.addRow([row.product, row.size, row.sku, row.price, row.oldPrice ?? "", row.stock, row.stock]));
+  for (let r = 2; r <= rows.length + 1; r++) for (const c of [1, 2, 3, 7]) ws.getRow(r).getCell(c).font = { color: { argb: "FF777777" } };
   saveFile(await wb.xlsx.writeBuffer(), `Nure-Asmir-stock-${new Date().toISOString().slice(0, 10)}.xlsx`, XLSX_TYPE);
 }
 
@@ -110,6 +110,7 @@ export async function downloadOrderTemplate(options: {
     ["5.  Payment Method: Type “cod” (Cash on Delivery) or “bank_deposit”.", false],
     ["6.  Payment Status: “pending” (default) or “paid” (if customer has already transferred to your bank account).", false],
     ["7.  Product SKU: Use the exact SKU codes listed in “3 - Reference Data”. Check available stock before placing.", false],
+    [`     The rows with ${EXAMPLE_SKU} codes are examples: they are never placed. Type over them or delete them.`, false],
     ["8.  Delivery Charge: Leave empty to automatically calculate using your store's shipping rules, or enter PKR amount.", false],
     ["9.  Upload: Save this file and upload it in Admin → Orders → Bulk orders.", false],
     ["", false],
@@ -133,13 +134,14 @@ export async function downloadOrderTemplate(options: {
   styleHeader(ws, ORDER_SHEET_COLUMNS.length);
 
   const primaryZone = options.zones[0]?.name ?? "Lahore";
-  const sku1 = options.variants[0]?.sku ?? "SKU-001";
-  const sku2 = options.variants[1]?.sku ?? "SKU-002";
+  // Never real codes: an example row left in the sheet must not become an order.
+  const sku1 = `${EXAMPLE_SKU}-1`;
+  const sku2 = `${EXAMPLE_SKU}-2`;
 
   const SAMPLE_ORDERS: unknown[][] = [
-    [1, "Ayesha Khan", "03001234567", "ayesha@example.com", "Lahore", "Punjab", "House 12, Street 4, DHA Phase 5", primaryZone, "cod", "pending", "", "", sku1, 1, "Call before delivery"],
-    [2, "Bilal Ahmed", "03331234567", "", "Karachi", "Sindh", "Flat 7, Block B, Clifton", primaryZone, "bank_deposit", "paid", 0, 100, sku1, 1, "Fragile packing"],
-    [2, "Bilal Ahmed", "03331234567", "", "Karachi", "Sindh", "Flat 7, Block B, Clifton", primaryZone, "bank_deposit", "paid", 0, 100, sku2, 2, ""],
+    [1, "Example: Ayesha Khan", "03001234567", "ayesha@example.com", "Lahore", "Punjab", "House 12, Street 4, DHA Phase 5", primaryZone, "cod", "pending", "", "", sku1, 1, "Call before delivery"],
+    [2, "Example: Bilal Ahmed", "03331234567", "", "Karachi", "Sindh", "Flat 7, Block B, Clifton", primaryZone, "bank_deposit", "paid", 0, 100, sku1, 1, "Fragile packing"],
+    [2, "Example: Bilal Ahmed", "03331234567", "", "Karachi", "Sindh", "Flat 7, Block B, Clifton", primaryZone, "bank_deposit", "paid", 0, 100, sku2, 2, ""],
   ];
   SAMPLE_ORDERS.forEach((row) => ws.addRow(row));
 

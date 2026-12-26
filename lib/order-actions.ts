@@ -9,6 +9,7 @@ import { orderStatusHistory, orders } from "@/db/schema";
 import { auditLogEntry } from "@/lib/admin/audit";
 import { releaseCourierBooking } from "@/lib/courier";
 import { announceOrderEvent, type OrderEventKind } from "@/lib/order-events";
+import { notifyAdmins } from "@/lib/push/notify";
 import { CANCELLABLE_STATUSES, cancelBlockReason, cancelReasonLabel, statusLabel } from "@/lib/order-rules";
 import { fulfillOrderReservation, releaseOrderReservation, restockReturnedOrder } from "@/lib/orders";
 import { createRefundIfPrepaid } from "@/lib/refunds";
@@ -49,9 +50,11 @@ export async function cancelOrder(orderId: string, actor: CancelActor, reason: s
   });
   await releaseOrderReservation(orderId, actor.kind === "customer" ? "Order cancelled by the customer" : actor.kind === "admin" ? "Order cancelled by admin" : "Order cancelled automatically", actorLabel, now);
   const courier = await releaseCourierBooking(row, actorLabel);
+  // The admin who presses Cancel reads the warning on the screen; when the customer or the system cancels, nobody would.
+  if (courier.warning && actor.kind !== "admin") notifyAdmins({ title: "Cancel this parcel at TCS", body: `${order.orderNumber}: ${courier.warning}`.slice(0, 200), url: `/admin/orders/${orderId}`, tag: `tcs-cancel-${orderId}` });
   const refund = await createRefundIfPrepaid(orderId, "cancelled");
   announceOrderEvent(orderId, "cancelled", actor.kind === "admin" ? "admin" : actor.kind);
-  await auditLogEntry({ actorEmail: actorLabel, action: "order.cancel", entityType: "order", entityId: orderId, detail: { from: order.orderStatus, reason, note, courierCancelled: courier.cancelled } });
+  await auditLogEntry({ actorEmail: actorLabel, action: "order.cancel", entityType: "order", entityId: orderId, detail: { from: order.orderStatus, reason, note, courierCancelled: courier.cancelled, ...(courier.warning ? { courierWarning: courier.warning, trackingNumber: order.courierTrackingNumber } : {}) } });
   return { ok: true, courierWarning: courier.warning, refundOpened: Boolean(refund) };
 }
 

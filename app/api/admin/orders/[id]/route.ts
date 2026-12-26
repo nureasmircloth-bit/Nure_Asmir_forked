@@ -51,7 +51,7 @@ const patchSchema = z.object({
   address: z.string().trim().min(5).max(400).optional(),
   deliveryNotes: z.string().trim().max(500).nullable().optional(),
   /** Private note for the shop – never shown to the customer. */
-  notes: z.string().trim().max(1000).nullable().optional(),
+  adminNotes: z.string().trim().max(1000).nullable().optional(),
 });
 
 /** Fix a wrong phone / address, or keep a private note. Allowed until TCS has the parcel. */
@@ -65,14 +65,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
   const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
   if (!order) return Response.json({ error: "Order not found." }, { status: 404 });
-  const onlyNote = Object.keys(data).every((key) => key === "notes");
+  const onlyNote = Object.keys(data).every((key) => key === "adminNotes");
   if (!onlyNote && (order.handedOverAt || ["shipped", "delivered", "cancelled", "returned"].includes(order.orderStatus))) {
     return Response.json({ error: "TCS already has this parcel (or the order is finished), so the delivery details can't be changed any more." }, { status: 409 });
   }
 
   const [row] = await db.update(orders).set({ ...data, updatedAt: new Date() }).where(eq(orders.id, id)).returning();
   if (!onlyNote) {
-    const changed = Object.keys(data).filter((key) => key !== "notes").join(", ");
+    const changed = Object.keys(data).filter((key) => key !== "adminNotes").join(", ");
     await db.insert(orderStatusHistory).values({
       orderId: id,
       fromStatus: order.orderStatus,

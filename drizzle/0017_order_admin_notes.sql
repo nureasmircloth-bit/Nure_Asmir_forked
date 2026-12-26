@@ -1,0 +1,1 @@
+ALTER TABLE `orders` ADD `admin_notes` text;

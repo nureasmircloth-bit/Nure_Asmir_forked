@@ -17,13 +17,13 @@ export async function getSoldoutDays(): Promise<number> {
 
 /**
  * Products where every size of every colour has been sold out – and nothing has been ordered or edited – for `days` days.
- * Used both to hide them and to find old photos that can be squeezed harder.
+ * Used both to hide them and to find old photos that can be squeezed harder. "Price on request" and "coming soon" products have no stock on purpose, so they never count.
  */
 export function idleSoldOutProducts(days: number) {
   const cutoff = daysAgoMs(days);
   return sql`
     select p.id, p.name from products p
-    where p.status in ('published', 'archived')
+    where p.status in ('published', 'archived') and p.price_on_request = 0 and p.coming_soon = 0
       and exists (select 1 from product_variants v where v.product_id = p.id and v.status = 'active')
       and not exists (select 1 from product_variants v where v.product_id = p.id and v.status = 'active' and v.stock_quantity - v.reserved_quantity > 0)
       and not exists (select 1 from product_variants v where v.product_id = p.id and v.updated_at > ${cutoff})

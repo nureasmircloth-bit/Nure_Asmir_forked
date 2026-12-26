@@ -7,6 +7,7 @@ import { addSubcategory, ensureCategory } from "@/lib/categories";
 import { slugify } from "@/lib/slug";
 import { generateSeoFields } from "@/lib/ai/seo";
 import { isUniqueViolation } from "@/lib/db/errors";
+import { ensureDefaultSize } from "@/lib/default-size";
 import { formatDimensions, joinCareInstructions, joinListField, normalizeGender, type ProductImport } from "@/lib/import/product-import-schema";
 
 export type ImageJob = { file: string; isPrimary: boolean; order: number; alt: string; variantId?: string };
@@ -149,6 +150,9 @@ export async function importOne(item: ProductImport, index: number): Promise<Imp
       });
     }
   }
+
+  // The size meant to be the default may be the one that could not be saved (its code was taken), or none or several were marked: exactly one is kept.
+  await ensureDefaultSize(productRow.id);
 
   // Exactly one image should end up primary for the product overall: the images route unsets any
   // existing primary flag every time a new one is uploaded as primary, so naively forwarding each

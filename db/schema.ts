@@ -347,7 +347,10 @@ export const orders = sqliteTable("orders", {
   // Set once a "please confirm your order" reminder has gone out, so the cron job never sends it
   // twice for the same order (see lib/orders.ts's sendReservationReminders).
   reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+  // What the customer wrote at checkout (the owner and TCS see it).
   notes: text("notes"),
+  // The owner's own reminder: never shown to the customer and never sent to TCS.
+  adminNotes: text("admin_notes"),
   // The WhatsApp message ID returned when the order-confirmation template (with Confirm/Cancel
   // buttons) was sent — see lib/whatsapp.ts and app/api/whatsapp/webhook/route.ts. When the
   // customer taps a button, Meta's webhook payload includes `context.id`, the ID of the message
