@@ -6,6 +6,7 @@ import { getAdminUser } from "@/lib/auth/admin-auth";
 import { auditLogEntry } from "@/lib/admin/audit";
 import { runInBackground } from "@/lib/background";
 import { checkStockAlerts } from "@/lib/stock-alerts";
+import { syncProductSearch } from "@/lib/search/algolia";
 import { sheetStockChange } from "@/lib/stock-edit";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
 
   const results: Array<{ sku: string; ok: boolean; changed: boolean; message: string }> = [];
   const touched: string[] = [];
+  const touchedProducts = new Set<string>();
   for (const row of parsed.data.rows) {
     const [current] = await db.select().from(productVariants).where(sql`lower(${productVariants.sku}) = ${row.sku.toLowerCase()}`).limit(1);
     if (!current) {
@@ -71,10 +73,13 @@ export async function POST(request: Request) {
       continue;
     }
     touched.push(current.id);
+    touchedProducts.add(current.productId);
     results.push({ sku: row.sku, ok: true, changed: true, message: "Updated." });
   }
   if (touched.length) {
     runInBackground(checkStockAlerts(touched), "checkStockAlerts");
+    // The shop window shows "in stock" and prices from the search index: keep it in step with the sheet.
+    for (const productId of touchedProducts) runInBackground(syncProductSearch(productId), "syncProductSearch");
     await auditLogEntry({ actorEmail: admin.email, action: "stock.import", entityType: "variant", entityId: touched.slice(0, 20).join(","), detail: { updated: touched.length } });
   }
   return Response.json({ results });
