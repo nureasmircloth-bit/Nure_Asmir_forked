@@ -93,19 +93,41 @@ export function validTile(z: number, x: number, y: number): boolean {
 
 export type ZoneLike = { id: string; cities?: string[]; provinces?: string[] };
 
+const CAPITAL = "Islamabad Capital Territory";
+/** Short names people really type for a city. */
+const CITY_SHORT: Record<string, string> = { khi: "karachi", lhr: "lahore", isb: "islamabad", isl: "islamabad", islamabd: "islamabad", islambad: "islamabad", pindi: "rawalpindi", rwp: "rawalpindi", krachi: "karachi", karachy: "karachi" };
+/** "G-11, Islamabad." → " g 11 islamabad " (words with a space on both sides, so whole words can be looked up). */
+const cityWords = (value: string | null | undefined) => {
+  const words = (value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  return words.length ? ` ${words.map((word) => CITY_SHORT[word] ?? word).join(" ")} ` : "";
+};
+
 /**
  * Which delivery area does a place belong to?
- *  1. an area that names the city (Lahore → "Lahore & Islamabad")
- *  2. otherwise a catch-all area – one with no cities listed – that covers the province ("KPK" and "Khyber Pakhtunkhwa" count as the same)
- * A place that fits neither gets null, and the shopper chooses.
+ *  1. an area that names the city (Lahore → "Lahore & Islamabad"), also when more is typed around it ("DHA Lahore", "Lahore Cantt."), unless the
+ *     province says it is somewhere else ("Lahore Colony" in Sindh)
+ *  2. Islamabad Capital Territory is one city: the area that names Islamabad, whatever sector was typed as the city
+ *  3. otherwise a catch-all area – one with no cities listed – that covers the province ("KPK" and "Khyber Pakhtunkhwa" count as the same)
+ * A place that fits none gets null, and the shopper chooses.
  */
 export function matchZone<T extends ZoneLike>(zones: T[], city: string | null | undefined, province: string | null | undefined): T | null {
-  const wantedCity = (city ?? "").trim().toLowerCase();
-  if (wantedCity) {
-    const byCity = zones.find((zone) => (zone.cities ?? []).some((name) => name.trim().toLowerCase() === wantedCity));
-    if (byCity) return byCity;
-  }
+  const typed = cityWords(city);
   const wantedProvince = provinceFromState(province);
+  const namesCapital = (zone: T) => (zone.cities ?? []).some((name) => cityWords(name).includes(" islamabad "));
+  if (typed) {
+    const byCity = zones.find((zone) => (zone.cities ?? []).some((name) => cityWords(name) === typed));
+    if (byCity) return byCity;
+    const covers = (zone: T) => {
+      if (wantedProvince === CAPITAL) return namesCapital(zone);
+      return !wantedProvince || !(zone.provinces ?? []).length || (zone.provinces ?? []).some((name) => provinceFromState(name) === wantedProvince);
+    };
+    const within = zones.find((zone) => covers(zone) && (zone.cities ?? []).some((name) => cityWords(name) && typed.includes(cityWords(name))));
+    if (within) return within;
+  }
   if (!wantedProvince) return null;
+  if (wantedProvince === CAPITAL) {
+    const capital = zones.find(namesCapital);
+    if (capital) return capital;
+  }
   return zones.find((zone) => (zone.cities ?? []).length === 0 && (zone.provinces ?? []).some((name) => provinceFromState(name) === wantedProvince)) ?? null;
 }

@@ -1,15 +1,16 @@
-import { insidePakistan } from "@/lib/geo";
+import { insidePakistan, matchZone } from "@/lib/geo";
+import { toStoredMobile } from "@/lib/phone";
+import { hasTooManyOpenOrders } from "@/lib/checkout/open-orders";
+import { writeOrder } from "@/lib/checkout/order-write";
+import { orderCheckSiteKey, verifyTurnstileToken } from "@/lib/turnstile";
+import { isPracticeRequest } from "@/lib/practice-context";
 import { computeDeliveryCharge, isDeliveryMode, isPaymentAllowed } from "@/lib/shop-rules";
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   deliveryZones,
   discountCodes,
-  discountRedemptions,
-  inventoryMovements,
-  orderItems,
-  orderStatusHistory,
   orders,
   productVariants,
   products,
@@ -22,7 +23,6 @@ import { applySales, loadFreshActiveSales } from "@/lib/sales";
 import { checkStockAlerts } from "@/lib/stock-alerts";
 import { runInBackground } from "@/lib/background";
 import {
-  attachOrderToIdempotencyKey,
   claimIdempotencyKey,
   findOrderByIdempotencyKey,
   reclaimStaleIdempotencyKey,
@@ -31,9 +31,7 @@ import {
 import { isCheckoutRateLimited, requestIp } from "@/lib/auth/rate-limit";
 import { expireReservations } from "@/lib/orders";
 import { visitorCountry } from "@/lib/visitor-country";
-import { cleanPhone } from "@/lib/slug";
 import { checkCoupon, computeDiscountAmount } from "@/lib/coupons";
-import { isOtpTokenValid } from "@/lib/checkout/otp";
 
 export const dynamic = "force-dynamic";
 
@@ -94,8 +92,11 @@ function orderSummary(
     | "estimatedDeliveryDate"
   >,
   settings: SiteSettingsRow | undefined,
+  /** What was really sent to the shopper, so the thank-you page never claims a message that did not go out. */
+  sent: { email: boolean; whatsapp: boolean } = { email: false, whatsapp: false },
 ) {
   return {
+    sent,
     ok: true,
     orderId: order.id,
     orderNumber: order.orderNumber,
@@ -147,9 +148,8 @@ export async function POST(request: Request) {
   }
 
   const customerName = String(body.customerName ?? "").trim();
-  const customerPhone = cleanPhone(String(body.customerPhone ?? ""));
+  const customerPhone = toStoredMobile(String(body.customerPhone ?? ""));
   const customerEmail = String(body.customerEmail ?? "").trim().toLowerCase() || null;
-  const otpToken = String(body.otpToken ?? "").trim() || null;
   const city = String(body.city ?? "").trim();
   const province = String(body.province ?? "").trim();
   const address = String(body.address ?? "").trim();
@@ -162,8 +162,8 @@ export async function POST(request: Request) {
   const pin = body.latitude != null && body.longitude != null && insidePakistan(lat, lon) ? { lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 } : null;
   const couponCode = String(body.couponCode ?? "").trim().toUpperCase() || null;
   const items: CheckoutItem[] = Array.isArray(body.items) ? (body.items as CheckoutItem[]) : [];
-
-  const hasValidPhone = customerPhone.replace(/\D/g, "").length >= 10;
+  // The total the shopper saw when pressing the button (pages opened before this existed do not send it).
+  const expectedTotal = typeof body.expectedTotal === "number" && Number.isFinite(body.expectedTotal) ? body.expectedTotal : null;
 
   if (customerName.length > 120 || city.length > 80 || province.length > 80 || address.length > 400 || (notes?.length ?? 0) > 1000) {
     return Response.json({ error: "One of the fields is too long." }, { status: 400 });
@@ -171,17 +171,12 @@ export async function POST(request: Request) {
   if (!customerName || !city || !province || !address || !zoneId || !paymentMethod) {
     return Response.json({ error: "Complete all required details before placing the order." }, { status: 400 });
   }
-  if (!hasValidPhone && !customerEmail) {
-    return Response.json({ error: "Enter your phone number or email so we can reach you." }, { status: 400 });
+  // The shop confirms every order by phone and TCS only delivers to a Pakistani mobile number, so the number is always needed.
+  if (!customerPhone) {
+    return Response.json({ error: "Enter a Pakistani mobile number like 0300 1234567, so we can confirm your order." }, { status: 400 });
   }
-
-  // A valid phone number is enough on its own to place an order — email OTP verification is only
-  // required when email is the *sole* contact method given (see checkout/page.tsx's matching
-  // emailOtpRequired logic and its "enter your WhatsApp number instead" popup).
-  if (!hasValidPhone) {
-    if (!otpToken || !customerEmail || !(await isOtpTokenValid(customerEmail, otpToken))) {
-      return Response.json({ error: "Please verify your email before placing the order." }, { status: 400 });
-    }
+  if (customerEmail && (customerEmail.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail))) {
+    return Response.json({ error: "This e-mail address does not look right. Correct it or leave it empty." }, { status: 400 });
   }
   if (!items.length || items.length > 20) {
     return Response.json({ error: "Your bag must contain between 1 and 20 items." }, { status: 400 });
@@ -239,6 +234,10 @@ export async function POST(request: Request) {
     if (variant.productStatus !== "published" || variant.variantStatus !== "active" || available < item.quantity) {
       return Response.json({ error: `${variant.productName} does not have enough available stock.` }, { status: 409 });
     }
+    // A product saved without a price must never be given away.
+    if (variant.price < 1) {
+      return Response.json({ error: `${variant.productName} has no price yet. Please ask us for the price on WhatsApp.` }, { status: 409 });
+    }
     const unitPrice = applySales(variant.price, variant.productId, activeSales)?.price ?? variant.price;
     const lineTotal = unitPrice * item.quantity;
     subtotal += lineTotal;
@@ -254,13 +253,21 @@ export async function POST(request: Request) {
     });
   }
 
-  const [zone] = await db
-    .select({ id: deliveryZones.id, deliveryCharge: deliveryZones.deliveryCharge, estimatedDaysMax: deliveryZones.estimatedDaysMax })
+  const names = (value: unknown): string[] => (Array.isArray(value) ? value.filter((name): name is string => typeof name === "string") : []);
+  const zoneRows = await db
+    .select({ id: deliveryZones.id, name: deliveryZones.name, cities: deliveryZones.cities, provinces: deliveryZones.provinces, deliveryCharge: deliveryZones.deliveryCharge, estimatedDaysMax: deliveryZones.estimatedDaysMax })
     .from(deliveryZones)
-    .where(and(eq(deliveryZones.id, zoneId), eq(deliveryZones.active, true)))
-    .limit(1);
+    .where(eq(deliveryZones.active, true))
+    .orderBy(asc(deliveryZones.sortOrder));
+  const activeZones = zoneRows.map((row) => ({ ...row, cities: names(row.cities), provinces: names(row.provinces) }));
+  const zone = activeZones.find((candidate) => candidate.id === zoneId);
   if (!zone) {
-    return Response.json({ error: "Choose a valid delivery zone." }, { status: 400 });
+    return Response.json({ error: "Choose a valid delivery area." }, { status: 400 });
+  }
+  // The area follows from the address: an address in Quetta cannot be ordered at Karachi's delivery price. Only a place no area covers is the shopper's own choice.
+  const rightZone = matchZone(activeZones, city, province);
+  if (rightZone && rightZone.id !== zone.id) {
+    return Response.json({ error: `${city} belongs to the delivery area “${rightZone.name}”. Please check your city and province, then place the order again.`, zoneId: rightZone.id }, { status: 400 });
   }
   // YYYY-MM-DD, matching the `date` column and what Google's Customer Reviews opt-in expects.
   const estimatedDeliveryDate = new Date(Date.now() + zone.estimatedDaysMax * 24 * 60 * 60 * 1000)
@@ -292,6 +299,28 @@ export async function POST(request: Request) {
   }
 
   const total = subtotal + deliveryCharge - discount;
+  // The page may have been open while a price, a sale, the delivery charge or the coupon changed: the shopper sees the new total before agreeing to it.
+  if (expectedTotal !== null && expectedTotal !== total) {
+    return Response.json(
+      {
+        error: `The total is now Rs. ${total.toLocaleString("en-PK")} (it was Rs. ${expectedTotal.toLocaleString("en-PK")}). Please check the order summary, then press “Place order” again.`,
+        totalChanged: true,
+        total,
+        deliveryCharge,
+        discount,
+        prices: lines.map((line) => ({ variantId: line.variantId, price: line.unitPrice })),
+      },
+      { status: 409 },
+    );
+  }
+  // An unconfirmed order holds stock for hours, so one number may only have a few waiting (the practice shop has no such limit).
+  if (!isPracticeRequest() && (await hasTooManyOpenOrders(customerPhone))) {
+    return Response.json({ error: "You already have several orders waiting for our confirmation call. Please wait for the call, or message us on WhatsApp." }, { status: 429 });
+  }
+  // Last, because the answer of the human check can be used only once: anything the shopper could still correct was reported above.
+  if (orderCheckSiteKey() && !(await verifyTurnstileToken(typeof body.turnstileToken === "string" ? body.turnstileToken : null, ip, { whenUnreachable: true }))) {
+    return Response.json({ error: "Please complete the “I am human” check above the button, then place the order again.", humanCheck: true }, { status: 400 });
+  }
   const reservationHours = paymentMethod === "cod" ? settings?.codReservationHours ?? 6 : settings?.bankReservationHours ?? 6;
   const reservationExpiresAt = new Date(Date.now() + reservationHours * 60 * 60 * 1000);
   const orderId = randomUUID();
@@ -303,8 +332,16 @@ export async function POST(request: Request) {
   // still holds, so a lost race is caught explicitly rather than relying on rollback. If a later
   // step fails after stock was already reserved, we compensate by releasing it manually.
   const reserved: Array<{ variantId: string; quantity: number }> = [];
+  let couponTaken = false;
   async function releaseReservedStock(): Promise<void> {
     const now = new Date();
+    if (couponTaken && appliedCouponId) {
+      await db
+        .update(discountCodes)
+        .set({ redemptionCount: sql`max(0, ${discountCodes.redemptionCount} - 1)`, updatedAt: now })
+        .where(eq(discountCodes.id, appliedCouponId))
+        .catch((error) => console.error("Failed to give a coupon use back after a failed checkout", appliedCouponId, error));
+    }
     for (const item of reserved) {
       try {
         await db
@@ -389,10 +426,11 @@ export async function POST(request: Request) {
         await releaseIdempotencyKey(idempotencyKey);
         return Response.json({ error: "This coupon is no longer available. Please remove it and try again." }, { status: 409 });
       }
-      await db.insert(discountRedemptions).values({ discountCodeId: appliedCouponId, orderId, amountDiscounted: discount });
+      couponTaken = true;
     }
 
-    await db.insert(orders).values({
+    // The order, its lines, its history, the coupon use and the retry key are saved together or not at all.
+    await writeOrder({ idempotencyKey, lines, coupon: appliedCouponId ? { id: appliedCouponId, amount: discount } : null, order: {
       id: orderId,
       orderNumber,
       customerName,
@@ -415,36 +453,7 @@ export async function POST(request: Request) {
       reservationExpiresAt,
       notes,
       estimatedDeliveryDate,
-    });
-    await db.insert(orderStatusHistory).values({
-      orderId,
-      fromStatus: null,
-      toStatus: "pending_confirmation",
-      note: "Order placed",
-      actorEmail: "customer",
-    });
-    for (const line of lines) {
-      await db.insert(orderItems).values({
-        orderId,
-        productId: line.productId,
-        variantId: line.variantId,
-        productName: line.productName,
-        variantName: line.variantName,
-        sku: line.sku,
-        unitPrice: line.unitPrice,
-        quantity: line.quantity,
-        lineTotal: line.lineTotal,
-      });
-      await db.insert(inventoryMovements).values({
-        variantId: line.variantId,
-        type: "reservation",
-        quantity: line.quantity,
-        reason: "Checkout reservation",
-        referenceType: "order",
-        referenceId: orderId,
-        actorEmail: "customer",
-      });
-    }
+    } });
   } catch (error) {
     await releaseReservedStock();
     await releaseIdempotencyKey(idempotencyKey);
@@ -452,7 +461,6 @@ export async function POST(request: Request) {
     return Response.json({ error: "The order could not be placed. Please try again." }, { status: 500 });
   }
 
-  await attachOrderToIdempotencyKey(idempotencyKey, orderId);
 
   runInBackground(checkStockAlerts(lines.map((line) => line.variantId)), "checkStockAlerts");
 
@@ -462,8 +470,9 @@ export async function POST(request: Request) {
     url: "/admin/orders",
   });
 
+  const sent = { email: false, whatsapp: false };
   try {
-    await sendOrderEmails({
+    sent.email = await sendOrderEmails({
       toEmail: customerEmail ?? "",
       orderNumber,
       customerName,
@@ -483,20 +492,19 @@ export async function POST(request: Request) {
     console.error("sendOrderEmails failed", error);
   }
 
-  if (hasValidPhone) {
-    try {
-      const whatsappMessageId = await sendOrderConfirmationWhatsApp({
-        toPhone: toWhatsAppPhone(customerPhone),
-        customerName,
-        orderNumber,
-        total,
-      });
-      if (whatsappMessageId) {
-        await db.update(orders).set({ whatsappMessageId }).where(eq(orders.id, orderId));
-      }
-    } catch (error) {
-      console.error("sendOrderConfirmationWhatsApp failed", error);
+  try {
+    const whatsappMessageId = await sendOrderConfirmationWhatsApp({
+      toPhone: toWhatsAppPhone(customerPhone),
+      customerName,
+      orderNumber,
+      total,
+    });
+    if (whatsappMessageId) {
+      sent.whatsapp = true;
+      await db.update(orders).set({ whatsappMessageId }).where(eq(orders.id, orderId));
     }
+  } catch (error) {
+    console.error("sendOrderConfirmationWhatsApp failed", error);
   }
 
   return Response.json(
@@ -513,6 +521,7 @@ export async function POST(request: Request) {
         estimatedDeliveryDate,
       },
       settings,
+      sent,
     ),
     { status: 201 },
   );

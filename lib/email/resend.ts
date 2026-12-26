@@ -29,14 +29,14 @@ export type OrderEmailPayload = {
   whatsappNumber?: string;
 };
 
-/** Sends order confirmation (and, for bank-deposit orders, payment instructions) by email.
- * Best-effort only: failures are logged and swallowed so a Resend outage never blocks checkout. */
-export async function sendOrderEmails(payload: OrderEmailPayload): Promise<void> {
-  if (!payload.toEmail) return;
-  await send({
+/** Sends the "we have received your order" e-mail (not a confirmation: the shop still calls to confirm) and, for bank-deposit orders, the
+ * payment instructions. Best-effort only: a failure is logged and never blocks checkout. Returns whether the first e-mail was really accepted. */
+export async function sendOrderEmails(payload: OrderEmailPayload): Promise<boolean> {
+  if (!payload.toEmail) return false;
+  const sent = await send({
     from: fromAddress(),
     to: payload.toEmail,
-    subject: `Order ${payload.orderNumber} confirmed — Nure Asmir`,
+    subject: `Order ${payload.orderNumber} received — Nure Asmir`,
     html: orderConfirmationEmail(payload),
   });
   if (payload.paymentMethod === "bank_deposit" && payload.bank) {
@@ -47,6 +47,7 @@ export async function sendOrderEmails(payload: OrderEmailPayload): Promise<void>
       html: bankDepositInstructionsEmail(payload),
     });
   }
+  return sent;
 }
 
 /** "Your order is waiting" nudge for orders still pending_confirmation as their reservation

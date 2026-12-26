@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { BRAND } from "@/lib/brand";
+import { orderCheckSiteKey } from "@/lib/turnstile";
 import { deliveryZones, siteSettings } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +48,7 @@ export async function GET() {
 
   // Delivery zones / bank details change rarely: let the browser and Cloudflare reuse this briefly.
   return Response.json(
-    { zones, settings },
+    { zones, settings, humanCheckKey: orderCheckSiteKey() },
     { headers: { "Cache-Control": "public, max-age=30, s-maxage=60, stale-while-revalidate=300" } },
   );
 }

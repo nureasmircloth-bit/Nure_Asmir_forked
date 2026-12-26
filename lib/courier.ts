@@ -5,7 +5,7 @@
 import { isPracticeRequest } from "@/lib/practice-context";
 import { and, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { orderItems, orderStatusHistory, orders, siteSettings } from "@/db/schema";
+import { orderItems, orderStatusHistory, orders, paymentProofs, siteSettings } from "@/db/schema";
 import { auditLogEntry } from "@/lib/admin/audit";
 import { announceOrderEvent } from "@/lib/order-events";
 import { courierStage } from "@/lib/order-rules";
@@ -97,6 +97,11 @@ export async function bookOrderWithTcs(orderId: string, actorEmail: string, over
   if (order.courierTrackingNumber && order.courierTrackingNumber !== PENDING) return fail("conflict", "This order already has a TCS tracking number.");
   if (isBookingUncertain(order)) return fail("conflict", CHECK_ENVIO);
   if (order.isInternational) return fail("not_bookable", "This order goes outside Pakistan: ship it yourself, then add the courier name and tracking number by hand.");
+  if (order.paymentMethod === "bank_deposit" && order.paymentStatus !== "paid") {
+    // Booking now would tell the rider to collect money the customer may already have sent.
+    const [waiting] = await db.select({ id: paymentProofs.id }).from(paymentProofs).where(and(eq(paymentProofs.orderId, orderId), eq(paymentProofs.status, "pending"))).limit(1);
+    if (waiting) return fail("not_bookable", "The customer sent a payment receipt that nobody has checked yet. Approve or reject it first, then book the parcel.");
+  }
 
   const phone = toPkMobile(overrides.customerPhone || order.customerPhone);
   if (!phone) return fail("invalid", "TCS needs a valid mobile number like 03001234567. Please correct the customer's phone number.");
@@ -305,6 +310,7 @@ export async function autoBookOnConfirm(orderId: string, actorEmail: string): Pr
     const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
     if (!order || order.courierTrackingNumber) return null;
     if (order.isInternational) return { tone: "info", text: "Overseas order: not booked automatically. Ship it yourself and add the tracking number." };
+    if (order.paymentMethod === "bank_deposit" && order.paymentStatus !== "paid") return { tone: "info", text: "Bank transfer not received yet: not booked with TCS automatically. Approve the receipt, then press “Book with TCS”." };
     const result = await bookOrderWithTcs(orderId, actorEmail);
     if (result.ok) return { tone: "good", text: `TCS booked ✓ Tracking number ${result.trackingNumber}` };
     if (result.kind === "conflict") {

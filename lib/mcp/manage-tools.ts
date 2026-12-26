@@ -107,6 +107,7 @@ async function plan(rows: unknown[]): Promise<{ plans: Plan[]; problems: string[
       const what: string[] = [];
       if (row.price !== undefined) {
         if (!isWhole(row.price)) return void problems.push(`${at}: price must be a whole number of rupees.`);
+        if (row.price === 0 && !owner?.priceOnRequest && !owner?.comingSoon) return void problems.push(`${at}: the price cannot be 0. For a product without a price set priceOnRequest.`);
         set.price = row.price as number;
         what.push(`price ${variant.price} → ${row.price}`);
       }

@@ -479,7 +479,6 @@
 .lp-pin span { display: block; width: 28px; height: 28px; margin: 0 auto; background: #1b1714; border: 3px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
 .leaflet-container { font: inherit; }
 .checkout-total p.free-hint { color: #b9d9c4; font-size: 11px; }
-.lp-note { color: var(--muted); font-size: 12px; }
 
 /* ---- Floating buttons: flags, and a small ✕ on each ---- */
 /* Floating buttons that tuck against the screen edge: they slide out of the way and leave a small tab to bring them back. */

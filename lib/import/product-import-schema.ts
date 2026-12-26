@@ -63,7 +63,7 @@ export const productImportSchema = z.object({
   typeLabel: z.string().min(1),
   subcategory: z.string().max(60).refine((value) => !value.includes(","), "Subcategory cannot contain a comma.").optional(),
   comingSoon: z.boolean().optional(),
-  /** No price shown: the shopper asks for it on WhatsApp. */
+  /** No price shown: the shopper asks for it on WhatsApp. Every other product needs a real price (checked below). */
   priceOnRequest: z.boolean().optional(),
   visibility: visibilityEnum.optional(),
   featured: z.boolean().optional(),
@@ -77,6 +77,11 @@ export const productImportSchema = z.object({
   attributes: attributesSchema.optional(),
   seo: seoSchema.optional(),
   variants: z.array(importVariantSchema).min(1),
+}).superRefine((product, ctx) => {
+  if (product.priceOnRequest || product.comingSoon) return;
+  product.variants.forEach((variant, index) => {
+    if (variant.price < 1) ctx.addIssue({ code: "custom", path: ["variants", index, "price"], message: "The price cannot be 0 (leave it out only for “price on request” or “coming soon”)." });
+  });
 });
 
 export type ProductImport = z.infer<typeof productImportSchema>;

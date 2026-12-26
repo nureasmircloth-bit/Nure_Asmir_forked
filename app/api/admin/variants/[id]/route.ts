@@ -9,6 +9,7 @@ import { getAdminUser } from "@/lib/auth/admin-auth";
 import { auditLogEntry, requestIp } from "@/lib/admin/audit";
 import { variantSnapshot } from "@/lib/admin/snapshots";
 import { isUniqueViolation } from "@/lib/db/errors";
+import { zeroPriceProblem } from "@/lib/price-rule";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
   const [existing] = await db.select().from(productVariants).where(eq(productVariants.id, id)).limit(1);
   if (!existing) return Response.json({ error: "Variant not found." }, { status: 404 });
+
+  const noPrice = await zeroPriceProblem(existing.productId, data.price);
+  if (noPrice) return Response.json({ error: noPrice }, { status: 400 });
 
   // Enforce exactly one default variant per product: making this one default demotes the others.
   if (data.isDefault === true) {

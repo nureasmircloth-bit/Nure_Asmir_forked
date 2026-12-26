@@ -97,6 +97,8 @@ const serverEnv = {
   SALES_MEMO_MS: "0",
   // All browser tests come from one address; the real limit (8 a minute) would throttle them.
   CHECKOUT_RATE_MAX: "500",
+  // They also share one phone number, which may normally have only a few orders waiting for confirmation.
+  OPEN_ORDERS_PER_PHONE: "500",
 };
 // Expose to the test processes too.
 // Test-process access to lib/* modules that import the db client (always the local test file).

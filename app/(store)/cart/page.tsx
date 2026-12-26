@@ -10,6 +10,7 @@ import { Price } from "../_components/currency";
 export default function CartPage() {
   const [items, setItems] = useState<CartItem[]>([]);
   const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState<number | null>(null);
+  const pieces = items.reduce((sum, item) => sum + item.quantity, 0);
   const [stockNotice, setStockNotice] = useState("");
 
   useEffect(() => {
@@ -79,7 +80,7 @@ export default function CartPage() {
             <p className="eyebrow">Your selection</p>
             <h1>The bag</h1>
           </div>
-          <span>{items.length} pieces</span>
+          {pieces > 0 && <span>{pieces === 1 ? "1 item" : `${pieces} items`}</span>}
         </header>
         {stockNotice && <p className="cart-stock-notice">{stockNotice}</p>}
         {!items.length ? (
@@ -133,7 +134,7 @@ export default function CartPage() {
               ))}
             </div>
             <aside className="cart-summary">
-              <p className="eyebrow">Order summary</p>
+              <h2 className="summary-title">Order summary</h2>
               <div>
                 <span>Subtotal</span>
                 <strong>
@@ -144,11 +145,8 @@ export default function CartPage() {
                 <span>Delivery</span>
                 <span>Calculated at checkout</span>
               </div>
-              <p>
-                {freeDeliveryThreshold
-                  ? `Complimentary nationwide delivery above Rs. ${freeDeliveryThreshold.toLocaleString("en-PK")}.`
-                  : "Complimentary nationwide delivery on qualifying orders."}
-              </p>
+              <p>Cash on delivery all over Pakistan: pay the rider when your parcel arrives.</p>
+              {freeDeliveryThreshold ? <p>Free delivery on orders above Rs. {freeDeliveryThreshold.toLocaleString("en-PK")}.</p> : null}
               <p className="cart-pkr-note">Orders are charged in PKR.</p>
               <Link className="add-button" href="/checkout">
                 Continue to checkout <span>→</span>
@@ -157,6 +155,18 @@ export default function CartPage() {
                 Continue shopping
               </Link>
             </aside>
+            {/* phone only: the button is always in reach (the summary above sits below the first screen) */}
+            <div className="cart-bar">
+              <p>
+                Subtotal
+                <strong>
+                  <Price amount={subtotal} />
+                </strong>
+              </p>
+              <Link className="add-button" href="/checkout">
+                Checkout
+              </Link>
+            </div>
           </div>
         )}
       </section>

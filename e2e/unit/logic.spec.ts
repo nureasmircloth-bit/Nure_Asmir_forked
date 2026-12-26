@@ -20,11 +20,11 @@ const sale = (over: Partial<ActiveSale> = {}): ActiveSale => ({
 });
 
 test.describe("flash-sale pricing", () => {
-  test("percent and fixed discounts round sensibly and never go below Rs. 1", () => {
+  test("percent and fixed discounts round sensibly; a fixed amount leaves a fifth of the price", () => {
     expect(discountedPrice(12500, "percent", 20)).toBe(10000);
     expect(discountedPrice(999, "percent", 33)).toBe(669);
     expect(discountedPrice(500, "fixed", 100)).toBe(400);
-    expect(discountedPrice(500, "fixed", 9999)).toBe(1);
+    expect(discountedPrice(500, "fixed", 9999)).toBe(100);
     expect(discountedPrice(500, "percent", 0)).toBe(500);
     expect(discountedPrice(500, "percent", 150)).toBe(1);
   });

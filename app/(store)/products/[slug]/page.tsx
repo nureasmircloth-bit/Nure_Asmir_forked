@@ -4,6 +4,7 @@ import { getActiveCategories, getCatalogProducts, getDeliverySummary, getProduct
 import { unavailableProductDestination } from "@/lib/unavailable-product";
 import { BRAND, siteOrigin } from "@/lib/brand";
 import { getNonce } from "@/lib/nonce";
+import { isDeliveryMode, purchasePromise } from "@/lib/shop-rules";
 import { ProductRail } from "../../_components/store-components";
 import { StoreFooter } from "../../_components/store-footer";
 import { ProductView } from "./product-view";
@@ -156,6 +157,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           whatsappChatUrl={settings.whatsappChatUrl}
           deliveryText={product.fulfilment === "bespoke" ? settings.bespokeDeliveryText : settings.readyDeliveryText}
           productUrl={canonicalUrl}
+          promise={purchasePromise({ mode: isDeliveryMode(settings.deliveryMode) ? settings.deliveryMode : "zones", flatCharge: settings.flatDeliveryCharge, lowestZoneCharge: delivery?.minCharge ?? null, freeAbove: settings.freeDeliveryThreshold, price: product.price, exchangeDays: product.fulfilment === "bespoke" ? 0 : settings.refundWindowDays })}
         />
       </section>
       {related.length > 0 && (

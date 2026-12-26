@@ -1,4 +1,5 @@
 import { isPracticeRequest } from "@/lib/practice-context";
+import { toLocalMobile } from "@/lib/phone";
 import { trackedFetch } from "@/lib/usage";
 // TCS (Pakistani courier) E-COM API client — see "TCS API User Guide v1.0" (envio.tcscourier.com).
 //
@@ -108,12 +109,7 @@ async function authed(path: string, init: { method: "GET" | "POST"; body?: Recor
  * typed ("+92300…", "92300…", "0300…", with spaces/dashes), so normalise, and return null when it still
  * isn't a valid mobile number so the caller can ask for a correct one. */
 export function toPkMobile(rawPhone: string): string | null {
-  const digits = rawPhone.replace(/\D/g, "");
-  let local: string;
-  if (digits.startsWith("92")) local = `0${digits.slice(2)}`;
-  else if (digits.startsWith("0")) local = digits;
-  else local = `0${digits}`;
-  return /^03\d{9}$/.test(local) ? local : null;
+  return toLocalMobile(rawPhone);
 }
 
 const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);

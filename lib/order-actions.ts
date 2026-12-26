@@ -10,6 +10,7 @@ import { auditLogEntry } from "@/lib/admin/audit";
 import { releaseCourierBooking } from "@/lib/courier";
 import { announceOrderEvent, type OrderEventKind } from "@/lib/order-events";
 import { CANCELLABLE_STATUSES, cancelBlockReason, cancelReasonLabel, statusLabel } from "@/lib/order-rules";
+import { returnCouponUse } from "@/lib/coupons";
 import { fulfillOrderReservation, releaseOrderReservation, restockReturnedOrder } from "@/lib/orders";
 import { createRefundIfPrepaid } from "@/lib/refunds";
 
@@ -48,6 +49,7 @@ export async function cancelOrder(orderId: string, actor: CancelActor, reason: s
     actorEmail: actorLabel,
   });
   await releaseOrderReservation(orderId, actor.kind === "customer" ? "Order cancelled by the customer" : actor.kind === "admin" ? "Order cancelled by admin" : "Order cancelled automatically", actorLabel, now);
+  await returnCouponUse(db, orderId);
   const courier = await releaseCourierBooking(row, actorLabel);
   const refund = await createRefundIfPrepaid(orderId, "cancelled");
   announceOrderEvent(orderId, "cancelled", actor.kind === "admin" ? "admin" : actor.kind);
