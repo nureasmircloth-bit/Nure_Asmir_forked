@@ -37,6 +37,11 @@ export function ClickLoader() {
   }, [pathname, search]);
 
   useEffect(() => {
+    function waitForPage() {
+      timers.current.forEach(clearTimeout);
+      setPhase("bar");
+      timers.current = [setTimeout(() => setPhase("spin"), 100), setTimeout(stop, 12000)]; // never left running if the page never comes
+    }
     function onClick(event: MouseEvent) {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
@@ -44,12 +49,16 @@ export function ClickLoader() {
       const url = new URL(link.href, window.location.href);
       if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol)) return;
       if (url.pathname === window.location.pathname && url.search === window.location.search) return; // same page or only a #section
-      timers.current.forEach(clearTimeout);
-      setPhase("bar");
-      timers.current = [setTimeout(() => setPhase("spin"), 100), setTimeout(stop, 12000)]; // never left running if the page never comes
+      waitForPage();
     }
     function onSignal(event: Event) {
       const kind = (event as CustomEvent<string>).detail;
+      if (kind === "navigate") {
+        byButton.current = false; // a page is opening: the address changing ends it, whatever a button was doing before
+        waiting.current = 0;
+        waitForPage();
+        return;
+      }
       if (kind === "stop") {
         waiting.current = Math.max(0, waiting.current - 1);
         if (waiting.current === 0) stop();

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { sortSizes } from "@/lib/catalog-filters";
+import { categoryTreeIds } from "@/lib/category-sql";
 
 export const dynamic = "force-dynamic";
 
@@ -9,13 +10,14 @@ const rowsOf = <T>(result: unknown): T[] => (result as Rows<T>).rows ?? [];
 
 /**
  * What the shop's filter panel can offer: the cheapest and dearest price, and the sizes and colours that really exist (with how many
- * products have each), for the whole shop or one category. One small cached read, so opening the filters costs the database almost nothing.
+ * products have each), for the whole shop or one category (with the categories inside it, like the product list). One small cached read, so
+ * opening the filters costs the database almost nothing.
  */
 export async function GET(request: Request) {
   const cat = (new URL(request.url).searchParams.get("cat") ?? "").trim();
   const slug = /^[a-z0-9-]{1,80}$/.test(cat) && cat !== "all" ? cat : null;
-  const scope = slug ? sql`and c.slug = ${slug}` : sql``;
-  const base = sql`from product_variants v join products p on p.id = v.product_id join categories c on c.id = p.category_id where p.status = 'published' and v.status = 'active' ${scope}`;
+  const scope = slug ? sql`and p.category_id in ${categoryTreeIds(slug)}` : sql``;
+  const base = sql`from product_variants v join products p on p.id = v.product_id where p.status = 'published' and v.status = 'active' ${scope}`;
 
   const [range, sizes, colors] = await Promise.all([
     db.execute(sql`select min(v.price) as "min", max(v.price) as "max" ${base}`),

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { chunked } from "@/db/sql-compat";
 import { categories, productImages, products, productVariants } from "@/db/schema";
 import { mediaUrl } from "@/lib/media-url";
+import { searchableCodes } from "./terms";
 import type { SearchDoc } from "./types";
 
 /** Every published product (or just one) as a searchable record – the source for both the Algolia index and the built-in fallback. */
@@ -66,7 +67,7 @@ export async function buildSearchDocs(productId?: string): Promise<SearchDoc[]> 
       type: row.type,
       color: [...new Set(variants.map((v) => v.color.trim()).filter(Boolean))].join(", "), // every colour, so "navy" finds a product whose default colour is olive
       sizes: [...new Set(variants.map((v) => v.size).filter((s): s is string => !!s))],
-      skus: [...new Set(variants.map((v) => v.sku.trim()).filter(Boolean))].join(" "),
+      skus: searchableCodes(variants),
       price: lead?.price ?? 0,
       priceOnRequest: row.priceOnRequest,
       comingSoon: row.comingSoon,

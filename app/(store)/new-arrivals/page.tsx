@@ -4,7 +4,7 @@ import { StoreFooter } from "../_components/store-footer";
 import { Breadcrumbs } from "../_components/breadcrumbs";
 import { ProductListJsonLd } from "../_components/product-list-jsonld";
 import { ShopGrid } from "../shop/shop-grid";
-import { CATALOG_PAGE_SIZE, getActiveCategories, getCatalogProducts, toCard } from "@/lib/commerce";
+import { CATALOG_PAGE_SIZE, getActiveCategories, getCatalogProducts, getPriceBands, toCard } from "@/lib/commerce";
 
 // Same cache life as the shop: pages are refreshed at once when the owner changes anything; a product whose 30 days end drops out within 10 minutes.
 export const revalidate = 600;
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 
 export default async function NewArrivalsPage() {
   const scope = { newArrivalsOnly: true };
-  const [everyNewArrival, allCategories] = await Promise.all([getCatalogProducts(scope), getActiveCategories()]);
+  const [everyNewArrival, allCategories, bands] = await Promise.all([getCatalogProducts(scope), getActiveCategories(), getPriceBands(scope)]);
   const products = everyNewArrival.slice(0, CATALOG_PAGE_SIZE);
   const total = everyNewArrival.length;
   // Only the category tabs that really hold a new arrival: a tab with nothing in it would just show an empty page.
@@ -32,7 +32,7 @@ export default async function NewArrivalsPage() {
         <ProductListJsonLd name="New arrivals" path="/new-arrivals" products={products} />
         <h1 className="page-title">New arrivals</h1>
       </header>
-      <ShopGrid newOnly products={products.map(toCard)} total={total} categories={categories.map((category) => ({ slug: category.slug, name: category.name }))} />
+      <ShopGrid newOnly products={products.map(toCard)} total={total} bands={bands} categories={categories.map((category) => ({ slug: category.slug, name: category.name }))} />
       <StoreFooter />
     </main>
   );

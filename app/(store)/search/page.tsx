@@ -1,7 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { topLevel } from "@/lib/category-tree";
-import { countCatalogProducts, getActiveCategories, getCatalogProducts, SEARCH_MAX_WORDS, toCard, type CatalogProduct } from "@/lib/commerce";
+import { countCatalogProducts, findProductByCode, getActiveCategories, getCatalogProducts, getPriceBands, getPublicSettings, SEARCH_MAX_WORDS, toCard, type CatalogProduct } from "@/lib/commerce";
 import { searchProductIds } from "@/lib/search/server";
+import { whatsappMessageLink } from "@/lib/wa-link";
 import { Breadcrumbs } from "../_components/breadcrumbs";
 import { StoreFooter } from "../_components/store-footer";
 import { ShopGrid } from "../shop/shop-grid";
@@ -42,10 +44,17 @@ export default async function SearchPage({
   const query = words.slice(0, SEARCH_MAX_WORDS).join(" ");
   const cut = words.length > SEARCH_MAX_WORDS;
 
-  const [{ results, total }, categories] = await Promise.all([
+  // An article number typed in full (SUT0204, "sut-0204"…) opens that product straight away.
+  const slug = query ? await findProductByCode(query).catch(() => null) : null;
+  if (slug) redirect(`/products/${slug}`);
+
+  const [{ results, total }, categories, settings, bands] = await Promise.all([
     query ? searchProducts(query) : Promise.resolve({ results: [] as CatalogProduct[], total: 0 }),
     getActiveCategories().then(topLevel),
+    getPublicSettings(),
+    query ? getPriceBands({ search: query }) : undefined,
   ]);
+  const links = categories.map((c) => ({ slug: c.slug, name: c.name }));
 
   return (
     <main className="page-fade-in">
@@ -55,11 +64,15 @@ export default async function SearchPage({
         {cut && <p className="result-count">Only the first {SEARCH_MAX_WORDS} words of your search were used.</p>}
       </header>
 
+      {/* keyed by the words: a second search starts a fresh list instead of keeping the first one's products */}
       <ShopGrid
+        key={query}
         products={results.map(toCard)}
         total={total}
-        categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}
+        categories={links}
         initialQuery={query}
+        bands={bands}
+        help={{ categories: links, whatsappUrl: whatsappMessageLink(settings.whatsappNumber, settings.whatsappChatUrl, `Assalam o Alaikum. I am looking for${query ? ` "${query}"` : " something"} and could not find it on your website.`) }}
       />
 
       <StoreFooter />

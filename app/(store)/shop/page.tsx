@@ -5,7 +5,7 @@ import { Breadcrumbs } from "../_components/breadcrumbs";
 import { ProductListJsonLd } from "../_components/product-list-jsonld";
 import { UnavailableNotice } from "../_components/unavailable-notice";
 import { ShopGrid } from "./shop-grid";
-import { CATALOG_PAGE_SIZE, countCatalogProducts, getActiveCategories, getCatalogProducts, toCard } from "@/lib/commerce";
+import { CATALOG_PAGE_SIZE, countCatalogProducts, getActiveCategories, getCatalogProducts, getPriceBands, toCard } from "@/lib/commerce";
 
 // Short ISR window: a flash sale that goes live (or ends) shows up within about a minute. Orders are
 // always priced on the server regardless of what a cached page displays.
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 
 export default async function ShopPage() {
   // Only the first page is read here; tabs, sorting and Show more come from the cached /api/catalog/page.
-  const [products, total, categories] = await Promise.all([getCatalogProducts({ limit: CATALOG_PAGE_SIZE }), countCatalogProducts(), getActiveCategories().then(topLevel)]);
+  const [products, total, categories, bands] = await Promise.all([getCatalogProducts({ limit: CATALOG_PAGE_SIZE }), countCatalogProducts(), getActiveCategories().then(topLevel), getPriceBands()]);
   return (
     <main className="page-fade-in">
       <header className="listing-head">
@@ -31,7 +31,7 @@ export default async function ShopPage() {
         <h1 className="page-title">Shop all</h1>
         <UnavailableNotice />
       </header>
-      <ShopGrid products={products.map(toCard)} total={total} categories={categories.map((category) => ({ slug: category.slug, name: category.name }))} />
+      <ShopGrid products={products.map(toCard)} total={total} bands={bands} categories={categories.map((category) => ({ slug: category.slug, name: category.name }))} />
       <StoreFooter />
     </main>
   );

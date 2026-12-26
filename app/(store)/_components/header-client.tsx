@@ -1,6 +1,7 @@
 "use client";
 
-import { startLoader } from "@/lib/loader-events";
+import { startNavigationLoader } from "@/lib/loader-events";
+import { safeHighlight } from "@/lib/search/terms";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -282,8 +283,9 @@ export function HeaderClient({
         onClose={() => setSearchOpen(false)}
         onSubmit={(query) => {
           setSearchOpen(false);
-          startLoader();
-          router.push(`/search?q=${encodeURIComponent(query)}`);
+          const target = `/search?q=${encodeURIComponent(query)}`;
+          startNavigationLoader(target);
+          router.push(target);
         }}
       />
     </>
@@ -429,7 +431,7 @@ function SearchOverlay({
                 </div>
                 <p
                   className="search-hit-title"
-                  dangerouslySetInnerHTML={{ __html: sanitizeHighlight(hit.highlight ?? hit.name) }}
+                  dangerouslySetInnerHTML={{ __html: safeHighlight(hit.highlight ?? hit.name) }}
                 />
                 <p className="search-hit-price">
                   {deals[hit.objectID] && (
@@ -456,13 +458,3 @@ function SearchOverlay({
   );
 }
 
-/** Algolia returns the product name with <mark> tags around matches — escape everything else so
- * a product name can never inject markup. */
-function sanitizeHighlight(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/&lt;mark&gt;/g, "<mark>")
-    .replace(/&lt;\/mark&gt;/g, "</mark>");
-}

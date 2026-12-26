@@ -6,6 +6,9 @@ import { chunked, likeEsc } from "@/db/sql-compat";
 import { BRAND } from "@/lib/brand";
 import { mediaUrl } from "@/lib/media-url";
 import { visibleTags } from "@/lib/category-tree";
+import { categoryTreeIds } from "@/lib/category-sql";
+import { type PriceBands } from "@/lib/price-bands";
+import { alternatives, exactCodeMatch, looksLikeCode, normaliseCode } from "@/lib/search/terms";
 import { applySales, getActiveSales, getActiveSalesChecked } from "@/lib/sales";
 import { campaignSlides, categories, collections, deliveryZones, productCollections, productImages, products, productVariants, siteSettings } from "@/db/schema";
 import { refreshStorefront } from "@/lib/storefront-cache";
@@ -221,9 +224,7 @@ function catalogWhere(query: CatalogQuery) {
     priced ? and(eq(products.priceOnRequest, false), eq(products.comingSoon, false)) : undefined, // a price range never lists products that have no price to compare
     eq(products.status, "published"),
     // a category page lists its own products and those of every category inside it (Shirts shows the formal shirts too)
-    query.categorySlug
-      ? sql`${products.categoryId} in (with recursive tree(id) as (select id from categories where slug = ${query.categorySlug} union select c.id from categories c join tree on c.parent_id = tree.id) select id from tree)`
-      : undefined,
+    query.categorySlug ? sql`${products.categoryId} in ${categoryTreeIds(query.categorySlug)}` : undefined,
     query.ids ? (query.ids.length ? inArray(products.id, query.ids) : sql`false`) : undefined,
     query.featuredOnly ? eq(products.featured, true) : undefined,
     query.newArrivalsOnly ? gt(products.newArrivalUntil, new Date()) : undefined,
@@ -231,18 +232,53 @@ function catalogWhere(query: CatalogQuery) {
   );
 }
 
-/** Matches a product when every typed word appears in its name, type or short description. Typed % and _ are taken literally. */
 /** Most words of a search that are used; the search page tells the shopper when it cut the rest. */
 export const SEARCH_MAX_WORDS = 10;
 
+/** A stored article number in plain form (no capitals, spaces, dashes, dots), the same as normaliseCode() does for what was typed. */
+const plainSku = (column: unknown) => sql`replace(replace(replace(replace(replace(lower(${column}), '-', ''), ' ', ''), '.', ''), '_', ''), '/', '')`;
+
+/** Matches a product when every typed word (or another spelling of it) appears in its name, type or short description, or when the whole text is (the start of) one of
+ * its article numbers. Typed % and _ are taken literally. */
 function searchWhere(text: string) {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean).slice(0, SEARCH_MAX_WORDS);
-  return and(
-    ...words.map((word) => {
-      const like = `%${word.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
-      return or(likeEsc(products.name, like), likeEsc(products.typeLabel, like), likeEsc(products.shortDescription, like), likeEsc(products.subcategory, like));
-    }),
+  const byWords = and(
+    ...words.map((word) =>
+      or(
+        ...alternatives(word).flatMap((spelling) => {
+          const like = `%${spelling.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+          return [likeEsc(products.name, like), likeEsc(products.typeLabel, like), likeEsc(products.shortDescription, like), likeEsc(products.subcategory, like)];
+        }),
+      ),
+    ),
   );
+  if (!looksLikeCode(text)) return byWords;
+  return or(byWords, sql`exists (select 1 from product_variants v where v.product_id = ${products.id} and v.status = 'active' and ${plainSku(sql`v.sku`)} like ${`${normaliseCode(text)}%`})`);
+}
+
+/** The product page of an article number typed in full (any capitals, spaces or dashes), or null when it is not one product's number. */
+export async function findProductByCode(text: string): Promise<string | null> {
+  if (!looksLikeCode(text)) return null;
+  const rows = await db
+    .select({ slug: products.slug, sku: productVariants.sku, size: productVariants.size })
+    .from(productVariants)
+    .innerJoin(products, eq(products.id, productVariants.productId))
+    .where(and(eq(products.status, "published"), eq(productVariants.status, "active"), sql`${plainSku(productVariants.sku)} like ${`${normaliseCode(text)}%`}`))
+    .limit(200);
+  return exactCodeMatch(text, rows);
+}
+
+/** Which of the quick price buttons (under 5,000 / 5,000 to 10,000 / 10,000 and up) have at least one product here, so an empty one is not offered. */
+export async function getPriceBands(query: Omit<CatalogQuery, "filters" | "sort" | "limit" | "offset"> = {}): Promise<PriceBands> {
+  const has = (condition: ReturnType<typeof sql>) => sql<number>`coalesce(max(case when ${condition} then 1 else 0 end), 0)`;
+  const price = productVariants.price;
+  const [row] = await db
+    .select({ low: has(sql`${price} <= 5000`), mid: has(sql`${price} between 5000 and 10000`), high: has(sql`${price} >= 10000`) })
+    .from(products)
+    .innerJoin(categories, eq(categories.id, products.categoryId))
+    .innerJoin(productVariants, and(eq(productVariants.productId, products.id), eq(productVariants.status, "active")))
+    .where(and(catalogWhere(query), eq(products.priceOnRequest, false), eq(products.comingSoon, false)));
+  return { low: Boolean(row?.low), mid: Boolean(row?.mid), high: Boolean(row?.high) };
 }
 
 /** How many live products match – for the Show more button. */
