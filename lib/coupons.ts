@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { db as Db } from "@/db";
-import { discountCodes } from "@/db/schema";
+import { discountCodes, discountRedemptions } from "@/db/schema";
 
 export type DiscountCodeRow = typeof discountCodes.$inferSelect;
 
@@ -37,6 +37,21 @@ export async function checkCoupon(
   }
 
   return { ok: true, coupon };
+}
+
+/**
+ * Gives a cancelled or expired order's coupon use back, so a limited coupon is not used up by orders that never happened. Safe to call
+ * twice: only the call that removes the order's redemption row lowers the count.
+ */
+export async function returnCouponUse(database: typeof Db, orderId: string): Promise<boolean> {
+  const removed = await database.delete(discountRedemptions).where(eq(discountRedemptions.orderId, orderId)).returning({ codeId: discountRedemptions.discountCodeId });
+  for (const row of removed) {
+    await database
+      .update(discountCodes)
+      .set({ redemptionCount: sql`max(0, ${discountCodes.redemptionCount} - 1)`, updatedAt: new Date() })
+      .where(eq(discountCodes.id, row.codeId));
+  }
+  return removed.length > 0;
 }
 
 /** Computes the discount amount in integer PKR for a validated coupon against a given base

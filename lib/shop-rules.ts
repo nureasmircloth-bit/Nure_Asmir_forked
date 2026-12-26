@@ -65,6 +65,17 @@ export function computeDeliveryCharge(input: { mode: DeliveryMode; subtotal: num
   return clean(input.zoneCharge);
 }
 
+/** The line under "Add to bag": "Cash on delivery all over Pakistan. Delivery from Rs. 250. Exchange within 7 days." Every number comes from
+ * Settings and the delivery areas; a part that does not apply (no exchange on made-to-order pieces) is left out. */
+export function purchasePromise(input: { mode: DeliveryMode; flatCharge: number; lowestZoneCharge: number | null; freeAbove: number; price: number; exchangeDays: number }): string {
+  const parts = ["Cash on delivery all over Pakistan."];
+  if (input.freeAbove > 0 && input.price >= input.freeAbove) parts.push("Free delivery.");
+  else if (input.mode === "flat") parts.push(input.flatCharge > 0 ? `Delivery ${rupees(input.flatCharge)}.` : "Free delivery.");
+  else if (input.lowestZoneCharge !== null) parts.push(input.lowestZoneCharge > 0 ? `Delivery from ${rupees(input.lowestZoneCharge)}.` : "Free delivery.");
+  if (input.exchangeDays > 0) parts.push(`Exchange within ${input.exchangeDays} days.`);
+  return parts.join(" ");
+}
+
 /** "Add Rs. 1,200 more for free delivery" – null when it is already free or there is no free-delivery rule. */
 export function freeDeliveryHint(subtotal: number, freeAbove: number): string | null {
   if (!(freeAbove > 0) || subtotal >= freeAbove) return null;

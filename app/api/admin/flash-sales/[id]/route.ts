@@ -5,6 +5,7 @@ import { flashSaleProducts, flashSales } from "@/db/schema";
 import { getAdminUser } from "@/lib/auth/admin-auth";
 import { auditLogEntry } from "@/lib/admin/audit";
 import { saleSchema } from "@/lib/flash-sale-schema";
+import { saleWarning } from "@/lib/flash-sale-warning";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     await db.delete(flashSaleProducts).where(and(eq(flashSaleProducts.saleId, id), inArray(flashSaleProducts.productId, part)));
   }
   await auditLogEntry({ actorEmail: admin.email, action: "flash-sale.update", entityType: "flash_sale", entityId: id, detail: { name: data.name } });
-  return Response.json({ sale: { ...sale, productIds: data.appliesToAll ? [] : data.productIds } });
+  return Response.json({ sale: { ...sale, productIds: data.appliesToAll ? [] : data.productIds }, warning: await saleWarning(data) });
 }
 
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {

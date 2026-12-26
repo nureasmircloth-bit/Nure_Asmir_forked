@@ -1,11 +1,10 @@
 import { z } from "zod";
-import { and, eq, ne } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { orders, paymentProofs } from "@/db/schema";
+import { paymentProofs } from "@/db/schema";
+import { reviewPaymentProof } from "@/lib/payment-proofs";
 import { getAdminUser } from "@/lib/auth/admin-auth";
 import { getSignedObjectUrl } from "@/lib/storage";
-import { auditLogEntry } from "@/lib/admin/audit";
-import { announceOrderEvent } from "@/lib/order-events";
 
 export const dynamic = "force-dynamic";
 
@@ -35,33 +34,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (!parsed.success) return Response.json({ error: "A valid status is required." }, { status: 400 });
   const { status, reviewNote } = parsed.data;
 
-  const [proof] = await db.select().from(paymentProofs).where(eq(paymentProofs.id, id)).limit(1);
-  if (!proof) return Response.json({ error: "Payment proof not found." }, { status: 404 });
-
-  const [row] = await db
-    .update(paymentProofs)
-    .set({ status, reviewNote: reviewNote || null, reviewedBy: admin.email, reviewedAt: new Date() })
-    .where(eq(paymentProofs.id, id))
-    .returning();
-
-  // Approving a bank-deposit receipt marks the order's payment as verified so the admin can proceed
-  // to confirm it; rejecting leaves paymentStatus untouched for the admin to follow up with the customer.
-  if (status === "approved") {
-    const marked = await db
-      .update(orders)
-      .set({ paymentStatus: "paid", updatedAt: new Date() })
-      .where(and(eq(orders.id, proof.orderId), ne(orders.paymentStatus, "paid")))
-      .returning({ id: orders.id });
-    if (marked.length) announceOrderEvent(proof.orderId, "paid", "admin");
-  }
-
-  await auditLogEntry({
-    actorEmail: admin.email,
-    action: "payment-proof.review",
-    entityType: "order",
-    entityId: proof.orderId,
-    detail: { proofId: id, status },
-  });
-
-  return Response.json({ proof: row });
+  const result = await reviewPaymentProof(id, status, admin.email, reviewNote);
+  if (!result) return Response.json({ error: "Payment proof not found." }, { status: 404 });
+  return Response.json(result);
 }

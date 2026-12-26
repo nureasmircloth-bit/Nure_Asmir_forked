@@ -2,6 +2,7 @@ import { and, eq, gt, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
 import { inChunks } from "@/db/sql-compat";
 import { flashSaleProducts, flashSales } from "@/db/schema";
+import { discountedPrice } from "@/lib/sale-price";
 
 /**
  * Flash sales. A sale is a time window plus a percentage / fixed-amount discount applied either to
@@ -22,11 +23,7 @@ export type ActiveSale = {
 
 export type SalePrice = { price: number; originalPrice: number; sale: ActiveSale };
 
-/** Price after one discount; never below Rs. 1 and never above the original. */
-export function discountedPrice(price: number, type: "percent" | "fixed", value: number): number {
-  const next = type === "percent" ? Math.round((price * (100 - Math.min(100, Math.max(0, value)))) / 100) : price - value;
-  return Math.min(price, Math.max(1, next));
-}
+export { discountedPrice };
 
 /** The best (lowest) price any active sale gives this product, or null when none applies. */
 export function applySales(price: number, productId: string, sales: ActiveSale[]): SalePrice | null {

@@ -107,13 +107,13 @@ export function FlashSalesManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const result = (await response.json().catch(() => ({}))) as { error?: string };
+      const result = (await response.json().catch(() => ({}))) as { error?: string; warning?: string | null };
       if (!response.ok) {
         setMessage(result.error ?? "Could not save the sale.");
         return;
       }
       setDraft(null);
-      setMessage("Sale saved. Prices update on the storefront within a couple of minutes.");
+      setMessage(`Sale saved. Prices update on the storefront within a couple of minutes.${result.warning ? ` Please note: ${result.warning}` : ""}`);
       await load();
     });
   }

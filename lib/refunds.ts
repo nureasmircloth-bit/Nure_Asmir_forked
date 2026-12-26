@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { orderStatusHistory, orders, refundRequests, siteSettings } from "@/db/schema";
 import { auditLogEntry } from "@/lib/admin/audit";
 import { announceOrderEvent } from "@/lib/order-events";
-import { refundEligibility, type RefundEligibility } from "@/lib/order-rules";
+import { refundAmountProblem, refundEligibility, type RefundEligibility } from "@/lib/order-rules";
 import { notifyAdmins } from "@/lib/push/notify";
 
 export type RefundRow = typeof refundRequests.$inferSelect;
@@ -129,7 +129,8 @@ export async function reviewRefund(id: string, admin: string, decision: RefundDe
       from = ["requested"];
       const amount = decision.amount ?? current.amount;
       const [order] = await db.select({ total: orders.total }).from(orders).where(eq(orders.id, current.orderId)).limit(1);
-      if (!order || amount < 1 || amount > order.total) return { ok: false, error: `The refund must be between PKR 1 and PKR ${order?.total.toLocaleString("en-PK") ?? "0"}.`, status: 400 };
+      const problem = refundAmountProblem(amount, order?.total);
+      if (problem) return { ok: false, error: problem, status: 400 };
       set = { status: "approved", amount, adminNote: decision.note?.trim() || null, reviewedBy: admin, reviewedAt: now };
       event = "refund_approved";
       historyNote = `Refund of PKR ${amount.toLocaleString("en-PK")} approved`;
@@ -141,12 +142,16 @@ export async function reviewRefund(id: string, admin: string, decision: RefundDe
       event = "refund_declined";
       historyNote = "Refund request declined";
       break;
-    case "refunded":
+    case "refunded": {
       from = ["approved", "requested"];
+      const [order] = await db.select({ total: orders.total }).from(orders).where(eq(orders.id, current.orderId)).limit(1);
+      const problem = refundAmountProblem(decision.amount, order?.total);
+      if (problem) return { ok: false, error: problem, status: 400 };
       set = { status: "refunded", refundedAmount: decision.amount, refundReference: decision.reference.trim(), refundedAt: now, reviewedBy: current.reviewedBy ?? admin, reviewedAt: current.reviewedAt ?? now, ...(decision.note ? { adminNote: decision.note.trim() } : {}) };
       event = "refunded";
       historyNote = `Refund of PKR ${decision.amount.toLocaleString("en-PK")} sent (ref ${decision.reference.trim()})`;
       break;
+    }
     case "return_tracking":
       from = ["approved", "requested"];
       set = { returnTrackingNumber: decision.trackingNumber.trim() };

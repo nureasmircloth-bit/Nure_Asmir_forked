@@ -25,6 +25,7 @@ export function ProductView({
   whatsappChatUrl,
   deliveryText,
   productUrl,
+  promise,
 }: {
   product: CatalogProduct;
   fallback: string;
@@ -36,6 +37,7 @@ export function ProductView({
   /** How long this product takes to reach the customer (ready to wear or made to order), from Settings. */
   deliveryText: string;
   productUrl: string;
+  promise: string;
 }) {
   const variants = useMemo<CatalogVariant[]>(
     () =>
@@ -145,6 +147,7 @@ export function ProductView({
           whatsappChatUrl={whatsappChatUrl}
           deliveryText={deliveryText}
           productUrl={productUrl}
+          promise={promise}
         />
         <WishlistButton productId={product.id} name={product.name} variant="inline" />
         <div className="product-accordions">

@@ -154,6 +154,12 @@ export function daysBetween(from: Date, to: Date): number {
   return Math.floor((to.getTime() - from.getTime()) / 86_400_000);
 }
 
+/** Why this refund amount cannot be right, or null. Never more than the customer paid for the order. */
+export function refundAmountProblem(amount: number, paid: number | null | undefined): string | null {
+  const most = paid ?? 0;
+  return Number.isFinite(amount) && amount >= 1 && amount <= most ? null : `The refund must be between PKR 1 and PKR ${most.toLocaleString("en-PK")} (what the customer paid).`;
+}
+
 export type RefundEligibility = { ok: true } | { ok: false; reason: string };
 
 /** Can this shopper ask for a refund right now? Delivered orders, inside the refund window, once. */

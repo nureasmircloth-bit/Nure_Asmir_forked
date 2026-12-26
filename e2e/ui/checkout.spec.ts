@@ -43,7 +43,11 @@ test.describe("placing an order", () => {
     const v = await variantBySku(SKU);
     await seedCart(page, [{ variant: v, name: "Ivory Sashiko Tee", slug: "ivory-sashiko-tee", quantity: 2 }]);
     await page.goto("/checkout");
-    await expect(page.getByRole("button", { name: /Place order/ })).toBeDisabled(); // no contact info yet
+    // the button is always active: pressed too early it says what is missing and goes there
+    await page.getByRole("button", { name: /Place order/ }).click();
+    await expect(page.locator(".checkout-error")).toContainText("enter your full name");
+    await expect(page.locator('input[name="customerName"]')).toBeFocused();
+    expect(await ordersInDb()).toHaveLength(0);
     await fillCheckout(page);
     await noHorizontalOverflow(page, "checkout");
     await page.getByRole("button", { name: /Place order/ }).click();
