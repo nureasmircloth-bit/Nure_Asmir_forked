@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getAdminUser } from "@/lib/auth/admin-auth";
-import { bookOrderWithTcs, releaseUnconfirmedBooking, saveManualTracking, syncCourierStatuses } from "@/lib/courier";
+import { bookOrderWithTcs, confirmParcelCancelled, releaseUnconfirmedBooking, saveManualTracking, syncCourierStatuses } from "@/lib/courier";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +19,7 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("manual"), trackingNumber: z.string().min(3).max(40), courierName: z.string().max(40).optional() }),
   z.object({ action: z.literal("sync") }),
   z.object({ action: z.literal("not_booked") }),
+  z.object({ action: z.literal("parcel_cancelled") }),
 ]);
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -33,8 +34,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const summary = await syncCourierStatuses({ orderId: id, force: true });
     return Response.json({ ok: true, summary });
   }
-  if (body.action === "not_booked") {
-    const released = await releaseUnconfirmedBooking(id, admin.email);
+  if (body.action === "not_booked" || body.action === "parcel_cancelled") {
+    const released = await (body.action === "not_booked" ? releaseUnconfirmedBooking : confirmParcelCancelled)(id, admin.email);
     return released.ok ? Response.json({ ok: true }) : Response.json({ error: released.message, kind: released.kind }, { status: released.kind === "not_found" ? 404 : 409 });
   }
   const result = body.action === "manual" ? await saveManualTracking(id, body.trackingNumber, admin.email, body.courierName) : await bookOrderWithTcs(id, admin.email, body);

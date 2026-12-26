@@ -24,7 +24,7 @@ const CardChevron = ({ left }: { left?: boolean }) => (
  * "New arrivals" row, where a swipe on a card must keep scrolling the row; its arrows and dots still work there.
  */
 export function ProductCard({ product, priority = false, sizes, swipe = true }: { product: CardProduct; priority?: boolean; sizes?: string; swipe?: boolean }) {
-  const soldOut = product.stock < 1;
+  const soldOut = product.stock < 1 && !product.priceOnRequest && !product.comingSoon; // those two have no stock on purpose
   const saleLabel = discountLabel(product.price, product.compareAtPrice);
   const cardSizes = sizes ?? "(max-width: 700px) 46vw, (max-width: 1100px) 25vw, 20vw";
   const photos = [product.imageUrl ?? "/placeholder.webp", ...(product.moreImageUrls ?? (product.altImageUrl ? [product.altImageUrl] : []))];

@@ -78,25 +78,50 @@ export function cancelReasonLabel(code: string | null | undefined): string {
 
 export type CourierStage = "booked" | "handed_over" | "out_for_delivery" | "delivered" | "returned" | "failed_attempt";
 
+/** The only texts that mean "the customer has the parcel" (and the cash was collected). Matched whole: a text that merely contains "deliver" never counts. */
+const DELIVERED_TEXTS = new Set([
+  "delivered",
+  "ok delivered",
+  "delivered ok",
+  "shipment delivered",
+  "shipment has been delivered",
+  "shipment delivered successfully",
+  "successfully delivered",
+  "delivered successfully",
+  "parcel delivered",
+  "consignment delivered",
+  "delivered to consignee",
+  "shipment delivered to consignee",
+  "delivered to customer",
+  "delivered to receiver",
+  "delivered to recipient",
+]);
+
+/** Kept on a parcel of a cancelled order that TCS has not confirmed as cancelled. */
+export const CANCEL_AT_TCS = "Cancel this parcel at TCS";
+
 /**
  * Maps TCS's free-text tracking status ("Shipment Picked Up", "Arrived at TCS Facility", "Out For
- * Delivery", "Shipment Delivered", "Return to Shipper" …) to a stage. Anything unrecognised returns null
- * and is simply displayed as text – it never moves an order by itself.
+ * Delivery", "Shipment Delivered", "Return to Shipper" …) to a stage. Anything unrecognised returns null:
+ * it is displayed as text and the owner is told, but it never moves an order by itself.
  */
 export function courierStage(statusText: string | null | undefined): CourierStage | null {
-  const text = (statusText ?? "").trim().toLowerCase();
+  const text = (statusText ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   if (!text) return null;
+  if (DELIVERED_TEXTS.has(text)) return "delivered";
   if (/return(ed)?\b.*(shipper|origin|sender)|shipment returned|\brto\b|returned to/.test(text)) return "returned";
   if (/out for delivery/.test(text)) return "out_for_delivery";
-  if (/(attempt|undeliver|not delivered|refused|consignee not available|address not found)/.test(text)) return "failed_attempt";
-  if (/deliver/.test(text)) return "delivered";
-  if (/(picked up|pick-?up done|collected|arrived|received at|departed|in transit|dispatched|at tcs|forwarded|connection)/.test(text)) return "handed_over";
+  if (/(attempt|undeliver|not( be| been)? delivered|unable to deliver|deliver(y|ed) (unsuccessful|failed|failure)|(failed|unsuccessful) delivery|refused|consignee not available|address not found)/.test(text)) return "failed_attempt";
+  // "Not picked up", "Pickup failed", "Awaiting pickup", "To be collected": TCS does not have the parcel yet.
+  if (/\b(not|un|to be|awaiting|waiting|pending|failed|ready|scheduled|cancel\w*)\b.*(pick ?(ed )?up|collect)|pick ?up (failed|pending|cancel\w*|requested|scheduled)/.test(text)) return "booked";
+  if (/(picked up|pick ?up done|collected|arrived|received at|departed|in transit|dispatched|at tcs|forwarded|connection)/.test(text)) return "handed_over";
   if (/(book|created|pending|cn generated|requested)/.test(text)) return "booked";
   return null;
 }
 
 /** What a shopper reads on the tracking page for a given TCS status. */
 export function customerFacingCourierStatus(statusText: string | null | undefined): string {
+  if (statusText === CANCEL_AT_TCS) return "Cancelled";
   switch (courierStage(statusText)) {
     case "delivered":
       return "Delivered";
@@ -113,6 +138,23 @@ export function customerFacingCourierStatus(statusText: string | null | undefine
     default:
       return statusText ? statusText : "";
   }
+}
+
+/**
+ * The line under a step on the customer's tracking page, or null for no line. What an admin typed is private; only the reason they picked from the list
+ * is shown. Rows about the parcel booking of a cancelled order (`fromStatus` null) are the owner's business: see isPublicHistory.
+ */
+export function publicHistoryNote(entry: { status: string; note: string | null; actorEmail: string | null }): string | null {
+  if (!entry.note) return null;
+  if (!entry.actorEmail?.includes("@")) return entry.note; // written by the shop itself or by the customer
+  if (entry.status !== "cancelled") return null;
+  return ADMIN_CANCEL_REASONS.find((reason) => reason.value !== "other" && (entry.note === reason.label || entry.note!.startsWith(`${reason.label} — `)))?.label ?? null;
+}
+
+/** Is this history row a step the customer should see? Rows that did not change the status are internal remarks (a booking, a correction). */
+export function isPublicHistory(entry: { fromStatus: string | null; status: string }): boolean {
+  if (entry.fromStatus === entry.status) return false;
+  return entry.fromStatus !== null || entry.status === "pending_confirmation" || entry.status === "confirmed"; // only an order's first row has no "from"
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -8,9 +8,9 @@ import { db } from "@/db";
 import { orderItems, orderStatusHistory, orders, paymentProofs, siteSettings } from "@/db/schema";
 import { auditLogEntry } from "@/lib/admin/audit";
 import { announceOrderEvent } from "@/lib/order-events";
-import { courierStage } from "@/lib/order-rules";
-import { fulfillOrderReservation, releaseOrderReservation } from "@/lib/orders";
-import { createRefundIfPrepaid } from "@/lib/refunds";
+import { CANCEL_AT_TCS, courierStage } from "@/lib/order-rules";
+import { fulfillOrderReservation } from "@/lib/orders";
+import { notifyAdmins } from "@/lib/push/notify";
 import {
   TcsError,
   bookTcsParcel,
@@ -181,8 +181,9 @@ async function withdrawLateBooking(orderId: string, trackingNumber: string, acto
     console.error("could not cancel a parcel booked for an order that changed", orderId, trackingNumber, error);
   }
   const warning = cancelled ? `The order changed while TCS was booking it, so parcel ${trackingNumber} was cancelled at TCS.` : `The order changed while TCS was booking it. TCS did NOT confirm cancelling parcel ${trackingNumber}: cancel it in the Envio portal.`;
-  await db.update(orders).set(cancelled ? { courierTrackingNumber: null, courierBookedAt: null, courierStatus: null, courierAutoError: warning } : { courierTrackingNumber: trackingNumber, courierStatus: "Cancel this parcel at TCS", courierAutoError: warning }).where(and(eq(orders.id, orderId), eq(orders.courierTrackingNumber, PENDING)));
-  await db.insert(orderStatusHistory).values({ orderId, fromStatus: null, toStatus: "cancelled", note: warning, actorEmail });
+  await db.update(orders).set(cancelled ? { courierTrackingNumber: null, courierBookedAt: null, courierStatus: null, courierAutoError: warning } : { courierTrackingNumber: trackingNumber, courierStatus: CANCEL_AT_TCS, courierAutoError: warning }).where(and(eq(orders.id, orderId), eq(orders.courierTrackingNumber, PENDING)));
+  await db.insert(orderStatusHistory).values({ orderId, fromStatus: "cancelled", toStatus: "cancelled", note: warning, actorEmail });
+  if (!cancelled) notifyAdmins({ title: "Cancel this parcel at TCS", body: warning.slice(0, 200), url: `/admin/orders/${orderId}`, tag: `tcs-cancel-${orderId}` });
   await auditLogEntry({ actorEmail, action: "order.tcs_withdrawn", entityType: "order", entityId: orderId, detail: { trackingNumber, cancelled } });
   return fail("conflict", warning);
 }
@@ -240,7 +241,7 @@ export async function releaseCourierBooking(order: Pick<OrderRow, "id" | "orderN
     return { had: true, cancelled: false, warning: unknown ? `TCS may have a parcel for order ${order.orderNumber} (the booking was never confirmed). Check the Envio portal and cancel it there.` : `Order ${order.orderNumber} was being booked with TCS at this moment. The parcel will be cancelled automatically; open the order in two minutes to check.` };
   }
   let cancelled = false;
-  let warning: string | undefined;
+  let warning = "";
   if (order.isInternational) {
     warning = `This was an overseas parcel: please also cancel tracking number ${cn} with the courier.`;
   } else if (isTcsConfigured()) {
@@ -253,20 +254,41 @@ export async function releaseCourierBooking(order: Pick<OrderRow, "id" | "orderN
   } else {
     warning = `Tracking number ${cn} was added by hand, so please also cancel it on the TCS website.`;
   }
-  await db.update(orders).set({ courierTrackingNumber: null, courierBookedAt: null, courierStatus: null, courierSyncedAt: null, courierAutoAttempts: 3 }).where(eq(orders.id, order.id));
+  // The number is only taken off once the parcel is really cancelled: until then it is the one thing the owner needs to do it by hand.
+  await db
+    .update(orders)
+    .set(cancelled ? { courierTrackingNumber: null, courierBookedAt: null, courierStatus: null, courierSyncedAt: null, courierAutoAttempts: 3, courierAutoError: null } : { courierStatus: CANCEL_AT_TCS, courierAutoAttempts: 3, courierAutoError: warning })
+    .where(eq(orders.id, order.id));
   await db.insert(orderStatusHistory).values({
     orderId: order.id,
-    fromStatus: null,
+    fromStatus: "cancelled",
     toStatus: "cancelled",
-    note: cancelled ? `TCS booking ${cn} cancelled` : `TCS booking ${cn} removed from this order`,
+    note: cancelled ? `TCS booking ${cn} cancelled` : warning,
     actorEmail,
   });
-  return { had: true, cancelled, warning };
+  return { had: true, cancelled, warning: cancelled ? undefined : warning };
+}
+
+/** The owner has cancelled the parcel of a cancelled order with the courier by hand: the number can come off the order. */
+export async function confirmParcelCancelled(orderId: string, actorEmail: string): Promise<BookResult> {
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!order) return fail("not_found", "Order not found.");
+  if (order.orderStatus !== "cancelled" || !order.courierTrackingNumber || (order.courierTrackingNumber === PENDING && !isBookingUncertain(order))) return fail("conflict", "There is no parcel left to cancel on this order.");
+  const [done] = await db
+    .update(orders)
+    .set({ courierTrackingNumber: null, courierBookedAt: null, courierStatus: null, courierSyncedAt: null, courierAutoError: null })
+    .where(and(eq(orders.id, orderId), eq(orders.orderStatus, "cancelled"), eq(orders.courierTrackingNumber, order.courierTrackingNumber)))
+    .returning({ id: orders.id });
+  if (!done) return fail("conflict", "This order changed just now – refresh and try again.");
+  const cn = order.courierTrackingNumber === PENDING ? "(never confirmed)" : order.courierTrackingNumber;
+  await db.insert(orderStatusHistory).values({ orderId, fromStatus: "cancelled", toStatus: "cancelled", note: `Parcel ${cn} cancelled with the courier by hand`, actorEmail });
+  await auditLogEntry({ actorEmail, action: "order.parcel_cancelled_by_hand", entityType: "order", entityId: orderId, detail: { trackingNumber: cn } });
+  return { ok: true, trackingNumber: "" };
 }
 
 /** Moves an order forward because TCS (or the owner, pressing "TCS has collected it") says so. Forward-only
  * and guarded on the status we read, so it can never undo or race another change. */
-export async function applyCourierTransition(order: OrderRow, target: "shipped" | "delivered" | "returned", note: string, actor: string): Promise<boolean> {
+export async function applyCourierTransition(order: OrderRow, target: "shipped" | "delivered", note: string, actor: string): Promise<boolean> {
   const allowedFrom = target === "shipped" ? ["confirmed", "processing", "packed"] : ["confirmed", "processing", "packed", "shipped"];
   if (!allowedFrom.includes(order.orderStatus)) return false;
 
@@ -286,10 +308,6 @@ export async function applyCourierTransition(order: OrderRow, target: "shipped" 
 
   await db.insert(orderStatusHistory).values({ orderId: order.id, fromStatus: order.orderStatus, toStatus: target, note, actorEmail: actor });
   if (target === "delivered") await fulfillOrderReservation(order.id, actor);
-  else if (target === "returned") {
-    await releaseOrderReservation(order.id, "Order returned by courier (TCS)", actor);
-    await createRefundIfPrepaid(order.id, "returned");
-  }
   announceOrderEvent(order.id, target, actor === "system" ? "system" : "admin");
   await auditLogEntry({ actorEmail: actor, action: "order.courier_move", entityType: "order", entityId: order.id, detail: { from: order.orderStatus, to: target, note } });
   return true;
@@ -327,11 +345,28 @@ export async function autoBookOnConfirm(orderId: string, actorEmail: string): Pr
   }
 }
 
+const RETURNED_TO_US = "Returned to us (TCS: delivered back)";
+
+/** A returning parcel or an unknown status text: said once (when the text changes), written on the order and sent to the owner's devices. */
+async function tellOwnerAboutStatus(order: OrderRow, text: string, stage: ReturnType<typeof courierStage>): Promise<void> {
+  if (stage !== null && stage !== "returned") {
+    if (text !== RETURNED_TO_US) return;
+  }
+  const returning = stage !== null;
+  const note = returning ? `TCS is sending this parcel back (“${text}”). When it is in your hands, open the order and press “The parcel came back”.` : `TCS wrote a status we do not know: “${text}”. Nothing was changed; please check the parcel.`;
+  const [fresh] = await db.select({ status: orders.orderStatus }).from(orders).where(eq(orders.id, order.id)).limit(1);
+  const status = fresh?.status ?? order.orderStatus;
+  await db.insert(orderStatusHistory).values({ orderId: order.id, fromStatus: status, toStatus: status, note, actorEmail: "system" });
+  await auditLogEntry({ actorEmail: "system", action: returning ? "order.tcs_returning" : "order.tcs_unknown_status", entityType: "order", entityId: order.id, detail: { text, trackingNumber: order.courierTrackingNumber } });
+  notifyAdmins({ title: returning ? "Parcel is coming back" : "Check a TCS parcel", body: `${order.orderNumber} — ${text}`.slice(0, 200), url: `/admin/orders/${order.id}`, tag: `tcs-status-${order.orderNumber}` });
+}
+
 export type SyncSummary = { checked: number; updated: number; moved: number; failed: number };
 
 /**
- * Refreshes each booked parcel's status from TCS and, where it means something for the order (TCS has it /
- * delivered / returned), advances the order. Per-order throttled unless `force` or an `orderId` is given, so
+ * Refreshes each booked parcel's status from TCS, the longest-unchecked first, and, where it means something for the order (TCS has it /
+ * delivered), advances the order. A parcel that is coming back, and a status text we do not know, only alert the owner: the stock (and any
+ * refund) of a return waits until the owner has the parcel in hand and says so. Per-order throttled unless `force` or an `orderId` is given, so
  * the 5-minute job stays cheap and a manual click always gets a fresh answer.
  */
 export async function syncCourierStatuses(options: { orderId?: string; force?: boolean } = {}): Promise<SyncSummary> {
@@ -357,15 +392,21 @@ export async function syncCourierStatuses(options: { orderId?: string; force?: b
   for (const row of rows) {
     try {
       const tracking = await trackTcsParcel(row.courierTrackingNumber as string);
-      const text = tracking.status ?? row.courierStatus ?? "Booked";
+      const wasReturning = courierStage(row.courierStatus) === "returned";
+      const stage = courierStage(tracking.status);
+      // After a return TCS also writes "Delivered" when the parcel reaches US: that is not a sale.
+      const cameBack = wasReturning && stage === "delivered";
+      const text = cameBack ? RETURNED_TO_US : (tracking.status ?? row.courierStatus ?? "Booked");
       await db.update(orders).set({ courierStatus: text, courierSyncedAt: new Date() }).where(eq(orders.id, row.id));
       summary.updated++;
 
-      const stage = courierStage(tracking.status);
-      const target = stage === "delivered" ? "delivered" : stage === "returned" ? "returned" : stage === "handed_over" || stage === "out_for_delivery" || stage === "failed_attempt" ? "shipped" : null;
+      const target = cameBack ? null : stage === "delivered" ? "delivered" : stage === "handed_over" || stage === "out_for_delivery" || stage === "failed_attempt" || stage === "returned" ? "shipped" : null;
       if (target && (await applyCourierTransition(row, target, `TCS: ${text}`, "system"))) summary.moved++;
+      if (text !== row.courierStatus) await tellOwnerAboutStatus(row, text, tracking.status ? stage : "booked");
     } catch (error) {
       summary.failed++;
+      // A parcel TCS can not find goes to the back of the queue; otherwise a few of them would keep every other parcel from being checked.
+      await db.update(orders).set({ courierSyncedAt: new Date() }).where(eq(orders.id, row.id)).catch(() => undefined);
       console.error("TCS sync failed for", row.orderNumber, error);
     }
   }

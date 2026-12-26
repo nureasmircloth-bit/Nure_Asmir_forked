@@ -113,7 +113,11 @@ function SizeRow({ row, dim }: { row: StockRowData; dim: boolean }) {
 
   async function save() {
     await action.run(async () => {
-      const result = await callApi(`/api/admin/variants/${row.id}`, "PATCH", { stockQuantity: Number(stock || 0), price: Number(price || 0) });
+      const result = await callApi(`/api/admin/variants/${row.id}`, "PATCH", {
+        // only what was edited: the stock may have moved since this page was opened
+        ...(stock !== String(row.stock) ? { stockQuantity: Number(stock || 0), expectedStock: row.stock } : {}),
+        ...(price !== String(row.price) ? { price: Number(price || 0) } : {}),
+      });
       if (result.ok) {
         toast(`${label} saved.`, "good");
         router.refresh();

@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { productVariants } from "@/db/schema";
 import { getAdminUser } from "@/lib/auth/admin-auth";
 import { auditLogEntry } from "@/lib/admin/audit";
 import { runInBackground } from "@/lib/background";
 import { checkStockAlerts } from "@/lib/stock-alerts";
+import { sheetStockChange } from "@/lib/stock-edit";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ const bodySchema = z.object({
         sku: z.string().trim().min(1).max(80),
         price: z.number().int().min(1).max(10_000_000).nullable().optional(),
         stock: z.number().int().min(0).max(1_000_000).nullable().optional(),
+        wasStock: z.number().int().nullable().optional(),
         oldPrice: z.number().int().min(0).max(10_000_000).nullable().optional(),
       }),
     )
@@ -40,7 +42,12 @@ export async function POST(request: Request) {
     }
     const set: Partial<typeof productVariants.$inferInsert> = {};
     if (row.price != null && row.price !== current.price) set.price = row.price;
-    if (row.stock != null && row.stock !== current.stockQuantity) set.stockQuantity = row.stock;
+    const stock = sheetStockChange(row, current.stockQuantity);
+    if (stock.conflict) {
+      results.push({ sku: row.sku, ok: false, changed: false, message: stock.conflict });
+      continue;
+    }
+    if (stock.set !== undefined) set.stockQuantity = stock.set;
     if (row.oldPrice !== undefined) {
       const next = row.oldPrice && row.oldPrice > 0 ? row.oldPrice : null;
       if (next !== current.compareAtPrice) set.compareAtPrice = next;
@@ -54,7 +61,15 @@ export async function POST(request: Request) {
       results.push({ sku: row.sku, ok: true, changed: false, message: "Already up to date." });
       continue;
     }
-    await db.update(productVariants).set({ ...set, updatedAt: new Date() }).where(eq(productVariants.id, current.id));
+    const [saved] = await db
+      .update(productVariants)
+      .set({ ...set, updatedAt: new Date() })
+      .where(and(eq(productVariants.id, current.id), set.stockQuantity !== undefined ? eq(productVariants.stockQuantity, current.stockQuantity) : undefined))
+      .returning({ id: productVariants.id });
+    if (!saved) {
+      results.push({ sku: row.sku, ok: false, changed: false, message: "The stock changed at this very moment. Please try this row again." });
+      continue;
+    }
     touched.push(current.id);
     results.push({ sku: row.sku, ok: true, changed: true, message: "Updated." });
   }

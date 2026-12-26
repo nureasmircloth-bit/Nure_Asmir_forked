@@ -563,7 +563,7 @@ function UpdateStock() {
     await applying.run(async () => {
       const all: NonNullable<typeof results> = [];
       for (let i = 0; i < rows.length; i += 50) {
-        const chunk = rows.slice(i, i + 50).map((r) => ({ sku: r.sku, price: r.price, stock: r.stock, oldPrice: r.oldPrice }));
+        const chunk = rows.slice(i, i + 50).map((r) => ({ sku: r.sku, price: r.price, stock: r.stock, wasStock: r.wasStock, oldPrice: r.oldPrice }));
         const response = await callApi<{ results: NonNullable<typeof results> }>("/api/admin/stock/import", "POST", { rows: chunk });
         if (!response.ok) {
           toast(response.error, "bad");

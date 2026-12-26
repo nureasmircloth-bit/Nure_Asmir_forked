@@ -4,7 +4,7 @@ import { reserveLookup, requestIp } from "@/lib/auth/rate-limit";
 import { orderItems, orderStatusHistory, orders } from "@/db/schema";
 import { cleanPhone } from "@/lib/slug";
 import { toWhatsAppPhone } from "@/lib/whatsapp";
-import { customerFacingCourierStatus, cancelBlockReason } from "@/lib/order-rules";
+import { cancelBlockReason, customerFacingCourierStatus, isPublicHistory, publicHistoryNote } from "@/lib/order-rules";
 import { checkRefundEligibility, getRefundForOrder } from "@/lib/refunds";
 
 export const dynamic = "force-dynamic";
@@ -82,6 +82,7 @@ export async function POST(request: Request) {
         status: orderStatusHistory.toStatus,
         fromStatus: orderStatusHistory.fromStatus,
         note: orderStatusHistory.note,
+        actorEmail: orderStatusHistory.actorEmail,
         createdAt: orderStatusHistory.createdAt,
       })
       .from(orderStatusHistory)
@@ -92,7 +93,8 @@ export async function POST(request: Request) {
   // Courier details come from what our own sync last stored — the customer's request never reaches
   // TCS, and the account details never leaves the server. "PENDING" is the in-flight booking marker, not a
   // real tracking number, so it's never shown.
-  const hasCourier = Boolean(order.courierTrackingNumber) && order.courierTrackingNumber !== "PENDING";
+  // A cancelled order can still carry a number the owner must cancel at TCS: that is not for the customer.
+  const hasCourier = Boolean(order.courierTrackingNumber) && order.courierTrackingNumber !== "PENDING" && order.orderStatus !== "cancelled";
   const [refund, refundCheck] = await Promise.all([getRefundForOrder(order.id), checkRefundEligibility({ id: order.id, orderStatus: order.orderStatus })]);
   const cancelBlock = cancelBlockReason(order, "customer");
 
@@ -139,9 +141,7 @@ export async function POST(request: Request) {
     items,
     // A row whose status didn't actually change (from === to) is an internal annotation — e.g. a
     // courier booking, or "automatic booking failed, book manually" — not something to show a
-    // customer. Their courier details live in the `courier` block above instead.
-    history: history
-      .filter((entry) => entry.fromStatus !== entry.status)
-      .map(({ status, note, createdAt }) => ({ status, note, createdAt: createdAt.toISOString() })),
+    // customer. Their courier details live in the `courier` block above instead. What an admin typed stays private.
+    history: history.filter(isPublicHistory).map((entry) => ({ status: entry.status, note: publicHistoryNote(entry), createdAt: entry.createdAt.toISOString() })),
   });
 }

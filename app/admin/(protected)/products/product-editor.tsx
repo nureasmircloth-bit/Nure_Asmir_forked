@@ -109,6 +109,7 @@ export function ProductEditor({ categories, product, variants: initialVariants, 
   const [writingSeo, setWritingSeo] = useState(false);
   const [colors, setColors] = useState<ColorDraft[]>(() => buildColors(product?.primaryColour ?? "", initialVariants, initialImages));
   const [active, setActive] = useState(0);
+  const savedStock = useRef(new Map((initialVariants ?? []).map((v) => [v.id, v.stockQuantity]))); // what the shop had stored when this page last read or saved it
   const [removedVariants, setRemovedVariants] = useState<string[]>([]);
   const [removedPhotos, setRemovedPhotos] = useState<string[]>([]);
   const [adding, setAdding] = useState<{ name: string; from: string } | null>(null);
@@ -373,16 +374,19 @@ export function ProductEditor({ categories, product, variants: initialVariants, 
             color: colorName,
             size: v.size.trim(),
             price: Number(v.price),
-            stockQuantity: Number(v.stock || 0),
             lowStockThreshold: Number(v.low || 3),
           };
+          // Orders may have changed the stock since this page was opened: it is only sent when it was edited here, with the number it was based on.
+          const shown = savedStock.current.get(v.id ?? "");
+          const stockEdit = Number(v.stock || 0) === shown ? {} : { stockQuantity: Number(v.stock || 0), expectedStock: shown };
           const label = `${multi ? `${colorName} ` : ""}${v.size ? `size ${v.size}` : "price and stock"}`;
           if (v.id) {
-            const result = await callApi(`/api/admin/variants/${v.id}`, "PATCH", { ...body, compareAtPrice: v.compareAt ? Number(v.compareAt) : null });
+            const result = await callApi(`/api/admin/variants/${v.id}`, "PATCH", { ...body, ...stockEdit, compareAtPrice: v.compareAt ? Number(v.compareAt) : null });
             if (!result.ok) return fail(`${label}: ${result.error}`);
+            savedStock.current.set(v.id, Number(v.stock || 0)); // a later step may fail and Save be pressed again
             if (!anchors.has(c.key)) anchors.set(c.key, v.id);
           } else {
-            const result = await callApi<{ variant: { id: string } }>("/api/admin/variants", "POST", { ...body, productId, compareAtPrice: v.compareAt ? Number(v.compareAt) : undefined, isDefault: first });
+            const result = await callApi<{ variant: { id: string } }>("/api/admin/variants", "POST", { ...body, stockQuantity: Number(v.stock || 0), productId, compareAtPrice: v.compareAt ? Number(v.compareAt) : undefined, isDefault: first });
             if (!result.ok) return fail(`${label}: ${result.error}`);
             if (!anchors.has(c.key)) anchors.set(c.key, result.data.variant.id);
           }

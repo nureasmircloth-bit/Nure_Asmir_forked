@@ -59,6 +59,7 @@ const orderSchema = z
     deliveryCharge: z.number("deliveryCharge must be a number").int().min(0).max(100000).optional(),
     discount: z.number("discount must be a number").int().min(0).max(10000000).optional(),
     notes: z.string().trim().max(1000).nullish(),
+    adminNotes: z.string().trim().max(1000).nullish(),
     // Going outside Pakistan: shipped by hand, never booked through TCS. No delivery area is needed; the charge is the one quoted.
     international: z.boolean().optional(),
     items: z.array(itemSchema).min(1, "at least one item is required").max(MAX_ITEMS_PER_ORDER, `at most ${MAX_ITEMS_PER_ORDER} items per order`),
@@ -133,6 +134,7 @@ export type OrderPlan = {
   paymentMethod: "cod" | "bank_deposit";
   paymentStatus: "pending" | "paid";
   notes: string | null;
+  adminNotes: string | null;
   lines: PlannedLine[];
   subtotal: number;
   deliveryCharge: number;
@@ -289,6 +291,7 @@ export function resolveOrder(raw: unknown, catalog: Catalog, consumed?: Map<stri
       paymentMethod: input.paymentMethod,
       paymentStatus: input.paymentStatus ?? "pending",
       notes: input.notes?.trim() || null,
+      adminNotes: input.adminNotes?.trim() || null,
       international: input.international === true,
       lines,
       subtotal,
@@ -454,6 +457,7 @@ export async function placeAdminOrder(raw: unknown, adminEmail: string, idempote
       // Confirmed orders never expire (the expiry sweep only touches pending_confirmation ones).
       reservationExpiresAt: null,
       notes: plan.notes,
+      adminNotes: plan.adminNotes,
       estimatedDeliveryDate: plan.estimatedDeliveryDate,
       isInternational: plan.international,
     });

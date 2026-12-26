@@ -1,36 +1,23 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { deliveryZones, productVariants, products } from "@/db/schema";
+import { deliveryZones } from "@/db/schema";
 import { MAX_BULK_ORDERS, MAX_ITEMS_PER_ORDER } from "@/lib/admin-order-placement";
+import { EXAMPLE_SKU } from "@/lib/order-sheet";
 
 const PROVINCES = ["Punjab", "Sindh", "Khyber Pakhtunkhwa", "Balochistan", "Islamabad Capital Territory", "Gilgit-Baltistan", "Azad Jammu and Kashmir"];
 
-/** Builds the contents of order_place_template.json from the live store — the zone names and SKUs in
- * the examples are real ones — so a copy edited from it works as-is. Fields starting with "_" are
- * documentation the importer ignores. */
+/** Builds the contents of order_place_template.json from the live store. The zone names are real; the product codes of the two examples are not, so an
+ * example left in the file is refused instead of becoming an order. Fields starting with "_" are documentation the importer ignores. */
 export async function buildOrderTemplate() {
-  const [zones, variants] = await Promise.all([
-    db.select({ name: deliveryZones.name }).from(deliveryZones).where(eq(deliveryZones.active, true)).orderBy(asc(deliveryZones.sortOrder)),
-    db
-      .select({ sku: productVariants.sku, productName: products.name, variantName: productVariants.name })
-      .from(productVariants)
-      .innerJoin(products, eq(products.id, productVariants.productId))
-      .where(and(eq(products.status, "published"), eq(productVariants.status, "active"), sql`${productVariants.stockQuantity} - ${productVariants.reservedQuantity} > 0`))
-      // Most-available first, three of them: the two example orders must not between them ask for more
-      // of one product than is on the shelf, or the template would fail its own pre-placement check.
-      .orderBy(sql`(${productVariants.stockQuantity} - ${productVariants.reservedQuantity}) desc`, asc(products.name))
-      .limit(3),
-  ]);
+  const zones = await db.select({ name: deliveryZones.name }).from(deliveryZones).where(eq(deliveryZones.active, true)).orderBy(asc(deliveryZones.sortOrder));
 
   const zoneName = zones[0]?.name ?? "YOUR DELIVERY ZONE NAME";
-  const skuA = variants[0]?.sku ?? "YOUR-SKU-1";
-  const skuB = variants[1]?.sku ?? "YOUR-SKU-2";
-  const skuC = variants[2]?.sku ?? "YOUR-SKU-3";
+  const [skuA, skuB, skuC] = [1, 2, 3].map((n) => `${EXAMPLE_SKU}-${n}`);
 
   return {
     _readme: [
       "Bulk order template for the Nure Asmir admin (Orders > Bulk import). Save it, edit it, then upload it.",
-      "Every order below is placed as CONFIRMED, on the customer's behalf. Delete the two examples and add your own.",
+      "Every order below is placed as CONFIRMED, on the customer's behalf. Delete the two examples and add your own (the product codes in them are not real, so they can not be placed).",
       `Up to ${MAX_BULK_ORDERS} orders per file, and up to ${MAX_ITEMS_PER_ORDER} items per order. You'll see a full check of every order before anything is placed.`,
       "Required per order: customerName, customerPhone, city, province, address, zone, paymentMethod, items.",
       "Optional per order: customerEmail, paymentStatus, deliveryCharge, discount, notes.",

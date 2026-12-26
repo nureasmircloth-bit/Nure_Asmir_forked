@@ -367,13 +367,13 @@ export function PrivateNote({ orderId, initial }: { orderId: string; initial: st
       style={{ gap: 10 }}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
-        void submit({ notes: value || null });
+        void submit({ adminNotes: value || null });
       }}
     >
       <label className="sr-only" htmlFor="private-note">
         Private note
       </label>
-      <textarea id="private-note" value={value} onChange={(event) => setValue(event.target.value)} rows={3} maxLength={1000} placeholder="Write a reminder for yourself, e.g. “Customer will be home after 5 pm”. The customer never sees this." />
+      <textarea id="private-note" value={value} onChange={(event) => setValue(event.target.value)} rows={3} maxLength={1000} placeholder="Write a reminder for yourself, e.g. “Customer will be home after 5 pm”. Only you see this: not the customer, and not TCS." />
       <div>
         <button className="a-btn a-btn-sm" disabled={pending || value === initial}>
           {pending ? <span className="spinner" aria-hidden="true" /> : null} Save note

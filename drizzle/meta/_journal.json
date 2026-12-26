@@ -120,6 +120,13 @@
       "when": 1797961424283,
       "tag": "0016_atelier_colors",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798280645342,
+      "tag": "0017_order_admin_notes",
+      "breakpoints": true
     }
   ]
 }
