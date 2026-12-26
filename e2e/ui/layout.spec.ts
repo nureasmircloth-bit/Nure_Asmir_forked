@@ -58,6 +58,29 @@ test("product page: size chips, Add to bag and Buy now are thumb-sized and reach
   }
 });
 
+test("phones: price and Add to bag stay in reach above the bottom menu until the page's own button is on the screen", async ({ page }) => {
+  await page.goto("/products/olive-cargo-pants");
+  const bar = page.locator(".buy-bar");
+  if (page.viewportSize()!.width > 700) {
+    await page.waitForTimeout(1000);
+    await expect(bar).toBeHidden();
+    return;
+  }
+  await expect(bar).toContainText("Rs.");
+  await bar.getByRole("button", { name: "Choose a size" }).click(); // no size yet: says so and brings the sizes on the screen
+  await expect(page.locator(".size-toast")).toBeVisible();
+  await expect(page.locator(".size-options")).toBeInViewport();
+  await page.getByRole("radio", { name: "32", exact: true }).click();
+  await page.locator(".purchase-block .add-button").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(bar).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(bar).toContainText("Size 32");
+  const [box, menu] = [(await bar.boundingBox())!, (await page.locator(".tab-bar").boundingBox())!];
+  expect(box.y + box.height).toBeLessThanOrEqual(menu.y + 1);
+  await bar.getByRole("button", { name: "Add to bag" }).click();
+  await expect(page.locator(".cart-toast")).toBeVisible();
+});
+
 test("floating WhatsApp and currency widgets never overlap each other or leave the screen", async ({ page }) => {
   await page.goto("/");
   const wa = (await page.locator(".float-whatsapp").boundingBox())!;
