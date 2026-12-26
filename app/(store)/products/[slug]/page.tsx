@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getActiveCategories, getCatalogProducts, getDeliverySummary, getProductBySlug, getPublicSettings, toCard } from "@/lib/commerce";
 import { unavailableProductDestination } from "@/lib/unavailable-product";
 import { BRAND, siteOrigin } from "@/lib/brand";
+import { jsonLdHtml } from "@/lib/json-ld";
 import { getNonce } from "@/lib/nonce";
 import { ProductRail } from "../../_components/store-components";
 import { StoreFooter } from "../../_components/store-footer";
@@ -143,8 +144,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   return (
     <main className="page-fade-in">
-      {jsonLd && <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}
-      <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
+      {jsonLd && <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />}
+      <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={jsonLdHtml(breadcrumbJsonLd)} />
       <section className="product-page">
         <ProductView
           product={product}

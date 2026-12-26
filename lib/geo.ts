@@ -45,8 +45,6 @@ export function mapsLink(lat: number, lon: number): string {
   return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`;
 }
 
-/* ---- GPS / map pin → address ---- */
-
 export const PROVINCES = ["Punjab", "Sindh", "Khyber Pakhtunkhwa", "Balochistan", "Islamabad Capital Territory", "Gilgit-Baltistan", "Azad Jammu and Kashmir"] as const;
 
 /** Geoapify's "state" text → the province names the checkout uses (null when it is not clearly one of them). */
@@ -66,29 +64,6 @@ export function provinceFromState(state: string | null | undefined, city?: strin
 /** Roughly the box around Pakistan – a pin outside it is almost certainly a mistake (or a stray GPS reading). */
 export function insidePakistan(lat: number, lon: number): boolean {
   return Number.isFinite(lat) && Number.isFinite(lon) && lat >= 23.4 && lat <= 37.2 && lon >= 60.8 && lon <= 77.9;
-}
-
-export type ReverseResult = { label: string; address: string; city: string; province: string | null; lat: number; lon: number };
-
-/** Geoapify reverse-geocoding answer → what the checkout form needs. */
-export function parseReverse(json: unknown, lat: number, lon: number): ReverseResult | null {
-  const p = ((json as { features?: Array<{ properties?: Record<string, unknown> }> } | null)?.features?.[0]?.properties ?? null) as Record<string, unknown> | null;
-  if (!p) return null;
-  const str = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-  const label = str(p.formatted);
-  if (!label) return null;
-  const street = [str(p.housenumber), str(p.street)].filter(Boolean).join(" ");
-  const name = str(p.name) && str(p.name) !== street ? str(p.name) : "";
-  const address = [name, street, str(p.suburb) || str(p.district)].filter(Boolean).join(", ") || label;
-  const city = str(p.city) || str(p.town) || str(p.village) || str(p.county) || str(p.state_district);
-  return { label, address, city, province: provinceFromState(str(p.state), city), lat, lon };
-}
-
-/** One map tile is identified by zoom/x/y; reject anything that is not a real tile address (keeps the proxy from being used as an open relay). */
-export function validTile(z: number, x: number, y: number): boolean {
-  if (![z, x, y].every(Number.isInteger) || z < 5 || z > 18) return false;
-  const max = 2 ** z;
-  return x >= 0 && y >= 0 && x < max && y < max;
 }
 
 export type ZoneLike = { id: string; cities?: string[]; provinces?: string[] };

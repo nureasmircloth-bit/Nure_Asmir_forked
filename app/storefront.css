@@ -462,22 +462,6 @@
 .shop-toolbar .ts-trigger { min-height: 38px; border: 0; background: transparent; padding: 0 4px; font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .ts-trigger, .ts-trigger svg { transition: none; } }
 
-/* ---- Checkout location picker ---- */
-.lp { display: grid; gap: 12px; }
-.lp-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.lp-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 16px; border: 1px solid #1b1714; border-radius: 0; background: transparent; color: #1b1714; font: inherit; font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; transition: background .15s, color .15s; }
-.lp-btn:hover:not(:disabled) { background: #1b1714; color: #fff; }
-.lp-btn:disabled { opacity: .55; cursor: wait; }
-.lp-solid { background: #1b1714; color: #fff; }
-.lp-status { margin: 0; padding: 10px 12px; font-size: 13px; line-height: 1.5; border-left: 3px solid var(--muted); background: #f6f1ea; }
-.lp-good { border-color: #2e7d4f; }
-.lp-bad { border-color: #8d2929; background: #f7e4e1; }
-.lp-map-wrap { border: 1px solid #d4c8bc; background: #fff; }
-.lp-map { height: min(52vh, 360px); width: 100%; z-index: 1; }
-.lp-confirm { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; font-size: 13px; border-top: 1px solid #d4c8bc; }
-.lp-confirm span { min-width: 0; overflow-wrap: anywhere; }
-.lp-pin span { display: block; width: 28px; height: 28px; margin: 0 auto; background: #1b1714; border: 3px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
-.leaflet-container { font: inherit; }
 .checkout-total p.free-hint { color: #b9d9c4; font-size: 11px; }
 .lp-note { color: var(--muted); font-size: 12px; }
 

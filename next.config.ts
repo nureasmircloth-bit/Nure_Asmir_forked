@@ -41,11 +41,8 @@ const nextConfig: NextConfig = {
   // The admin deployable has no storefront home page – its root goes straight to the panel.
   async redirects() {
     if (["admin", "training", "developer"].includes(process.env.APP_TARGET ?? "")) return [{ source: "/", destination: "/admin", permanent: false }];
-    // Old category addresses that Google still remembers: send visitors (and Google) to the nearest live page instead of a dead end.
-    return [
-      { source: "/collections/pants", destination: "/shop?notice=unavailable", permanent: true },
-      { source: "/collections/accessories", destination: "/collections/leather-accessories?notice=unavailable", permanent: true },
-    ];
+    // (Old category addresses are handled by the collection page itself, which knows whether the owner has the category switched on.)
+    return [];
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

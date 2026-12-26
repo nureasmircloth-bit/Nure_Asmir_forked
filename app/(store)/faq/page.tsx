@@ -4,6 +4,7 @@ import { StoreFooter } from "../_components/store-footer";
 import { Breadcrumbs } from "../_components/breadcrumbs";
 import { getPublicSettings } from "@/lib/commerce";
 import { fillFaqTokens, getActiveFaqs } from "@/lib/faqs";
+import { jsonLdHtml } from "@/lib/json-ld";
 import { getNonce } from "@/lib/nonce";
 import { refundWindowDays } from "@/lib/refunds";
 
@@ -38,7 +39,7 @@ export default async function FaqPage() {
 
   return (
     <main>
-      <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
       <article className="content-page">
         <header>
           <Breadcrumbs trail={[{ name: "FAQ" }]} path="/faq" />

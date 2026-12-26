@@ -27,3 +27,13 @@ export function unavailableProductDestination(productSlug: string, existing: str
   const base = guess && existing.includes(guess) ? `/collections/${guess}` : "/shop";
   return `${base}?notice=unavailable`;
 }
+
+/** Category addresses that Google still remembers, and the category nearest to each (null: the whole shop). */
+const OLD_CATEGORIES: Record<string, string | null> = { pants: null, accessories: "leather-accessories" };
+
+/** Where to send a visitor who asked for one of those categories while it is switched off, or null for any other address. */
+export function switchedOffCategoryDestination(slug: string, existing: string[]): string | null {
+  if (!Object.hasOwn(OLD_CATEGORIES, slug) || existing.includes(slug)) return null;
+  const nearest = OLD_CATEGORIES[slug];
+  return `${nearest && existing.includes(nearest) ? `/collections/${nearest}` : "/shop"}?notice=unavailable`;
+}

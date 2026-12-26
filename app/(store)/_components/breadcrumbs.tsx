@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { siteOrigin } from "@/lib/brand";
+import { jsonLdHtml } from "@/lib/json-ld";
 import { getNonce } from "@/lib/nonce";
 
 export type Crumb = { name: string; href?: string };
@@ -29,7 +30,7 @@ export function Breadcrumbs({ trail, path, pageType = "WebPage", description }: 
   ];
   return (
     <>
-      <script type="application/ld+json" nonce={getNonce()} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
+      <script type="application/ld+json" nonce={getNonce()} suppressHydrationWarning dangerouslySetInnerHTML={jsonLdHtml(data)} />
       <nav className="breadcrumb" aria-label="Breadcrumb">
         {all.map((crumb, index) => (
           <span key={`${crumb.name}-${index}`} style={{ display: "contents" }}>

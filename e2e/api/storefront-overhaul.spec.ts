@@ -7,7 +7,7 @@ const reset = async () => {
 };
 
 test.beforeAll(async ({ request }) => {
-  await warmUp(request, ["/api/checkout/options", "/api/catalog/page", "/api/catalog/facets", "/api/geo/country", "/api/geo/reverse", "/faq"]);
+  await warmUp(request, ["/api/checkout/options", "/api/catalog/page", "/api/catalog/facets", "/api/geo/country", "/faq"]);
   await reset();
 });
 test.afterAll(async () => {
@@ -297,29 +297,7 @@ test.describe("location services", () => {
     expect(await ask("")).toBeNull();
     expect(await ask()).toBeNull();
   });
-  test("reverse lookup refuses places outside Pakistan and bad coordinates without asking the map service", async ({ request }) => {
-    for (const query of ["lat=51.5&lon=-0.12", "lat=0&lon=0", "lat=abc&lon=def", "", "lat=31.5", "lat=999&lon=999"]) {
-      const res = await request.get(`${BASE}/api/geo/reverse?${query}`);
-      expect(res.status(), query).toBe(400);
-      expect(((await res.json()) as { outside?: boolean }).outside).toBe(true);
-    }
-  });
-  test("a real Pakistani point is answered (with an address when the map service is reachable)", async ({ request }) => {
-    const res = await request.get(`${BASE}/api/geo/reverse?lat=31.5204&lon=74.3587`);
-    expect(res.status()).toBe(200);
-    const body = (await res.json()) as { result?: { city: string; province: string | null }; unavailable?: boolean };
-    if (!body.unavailable) expect(body.result?.city.length).toBeGreaterThan(0);
-  });
-  test("map tiles: only real tile addresses are served; the key never reaches the browser", async ({ request }) => {
-    for (const path of ["4/1/1", "19/1/1", "10/9999/5", "10/-1/5", "x/y/z", "10/1/1.5"]) {
-      expect((await request.get(`${BASE}/api/geo/tiles/${path}`)).status(), path).toBe(404);
-    }
-    const tile = await request.get(`${BASE}/api/geo/tiles/12/2915/1668`);
-    expect([200, 404, 502]).toContain(tile.status());
-    if (tile.status() === 200) {
-      expect(tile.headers()["content-type"]).toContain("image/png");
-      expect(tile.headers()["cache-control"]).toContain("immutable");
-    }
-    expect(tile.url()).not.toContain("apiKey");
+  test("the address lookup and map picture addresses of the removed map picker are gone", async ({ request }) => {
+    for (const path of ["reverse?lat=31.5204&lon=74.3587", "tiles/12/2915/1668"]) expect((await request.get(`${BASE}/api/geo/${path}`)).status(), path).toBe(404);
   });
 });

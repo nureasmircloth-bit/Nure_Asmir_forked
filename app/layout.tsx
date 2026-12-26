@@ -6,6 +6,7 @@ import "./globals.css";
 import "./storefront.css";
 import { BRAND, normalizeOrigin, siteOrigin } from "@/lib/brand";
 import { getPublicSettings } from "@/lib/commerce";
+import { jsonLdHtml } from "@/lib/json-ld";
 import { getNonce } from "@/lib/nonce";
 import { getSiteImages } from "@/lib/site-images";
 import { AnalyticsConsent } from "./analytics-consent";
@@ -129,7 +130,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en-PK" suppressHydrationWarning className={`${display.variable} ${sans.variable} ${price.variable}`}>
       <head>
-        <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+        <script type="application/ld+json" nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
         {fontHrefs.map((href) => (
           <link key={href} rel="stylesheet" href={href} />
         ))}

@@ -2,6 +2,7 @@ import { siteOrigin } from "@/lib/brand";
 import { BRAND } from "@/lib/brand";
 import { getPublicSettings } from "@/lib/commerce";
 import { getStoreLocations } from "@/lib/locations";
+import { jsonLdHtml } from "@/lib/json-ld";
 import { getNonce } from "@/lib/nonce";
 
 /**
@@ -28,5 +29,5 @@ export async function StoreJsonLd() {
     sameAs: [settings.instagramUrl, settings.facebookUrl, settings.tiktokUrl].filter(Boolean),
     parentOrganization: { "@type": "Organization", name: BRAND.name, url: origin },
   }));
-  return <script type="application/ld+json" nonce={getNonce()} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />;
+  return <script type="application/ld+json" nonce={getNonce()} suppressHydrationWarning dangerouslySetInnerHTML={jsonLdHtml(data)} />;
 }

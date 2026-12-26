@@ -103,7 +103,7 @@ export function OrderHelp({ orderNumber, orderStatus, phone, actions, refund, to
           </p>
           <small>Reason: {refundReasonLabel(refund.reason)}</small>
           {refund.adminNote && <p>Message from us: “{refund.adminNote}”</p>}
-          {refund.status === "refunded" && <small>Reference: {refund.reference} {refund.refundedAt ? `· ${new Date(refund.refundedAt).toLocaleDateString("en-PK")}` : ""}</small>}
+          {refund.status === "refunded" && <small>Reference: {refund.reference} {refund.refundedAt ? `· ${new Date(refund.refundedAt).toLocaleDateString("en-PK", { timeZone: "Asia/Karachi" })}` : ""}</small>}
           {refund.needsPayoutDetails && panel !== "payout" && (
             <button type="button" className="button button-dark" onClick={() => { setError(""); setPanel("payout"); }}>
               Tell us where to send the money
