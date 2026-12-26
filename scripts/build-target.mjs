@@ -57,9 +57,10 @@ const EXCLUDE = {
   // public/vendor holds the browser build of ExcelJS, which only the admin panel loads. (app/cdn – the picture route – is NOT excluded from
   // the admin build: the admin pages show product pictures from their own address, so they need it too.)
   store: ["app/admin", "app/api/admin", "public/vendor"],
-  admin: [...STORE_ONLY, ...DEVELOPER_ONLY, ...TRAINING_ONLY],
-  training: [...STORE_ONLY, ...DEVELOPER_ONLY],
-  developer: [...STORE_ONLY, ...TRAINING_ONLY],
+  // The tests import the storefront routes they check, so a build without those routes cannot type-check them: they are not part of any bundle anyway.
+  admin: [...STORE_ONLY, ...DEVELOPER_ONLY, ...TRAINING_ONLY, "e2e"],
+  training: [...STORE_ONLY, ...DEVELOPER_ONLY, "e2e"],
+  developer: [...STORE_ONLY, ...TRAINING_ONLY, "e2e"],
 }[target];
 
 const root = ".build-excluded";
