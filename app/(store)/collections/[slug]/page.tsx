@@ -8,7 +8,7 @@ import { ShopGrid } from "../../shop/shop-grid";
 import { UnavailableNotice } from "../../_components/unavailable-notice";
 import { CollectionSectionHead } from "../../_components/collection-section";
 import { ProductRail } from "../../_components/store-components";
-import { CATALOG_PAGE_SIZE, countCatalogProducts, getActiveCategories, getCatalogProducts, getCategoryDiscounts, getCollectionBySlug, toCard } from "@/lib/commerce";
+import { CATALOG_PAGE_SIZE, countCatalogProducts, getActiveCategories, getCatalogProducts, getCategoryDiscounts, getCollectionBySlug, getPriceBands, toCard } from "@/lib/commerce";
 import { BRAND, siteOrigin } from "@/lib/brand";
 import { getNonce } from "@/lib/nonce";
 import { ancestry, type TreeNode } from "@/lib/category-tree";
@@ -83,7 +83,10 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
   const trail: TreeNode[] = found.kind === "category" ? found.trail : [{ id: slug, name: found.title, slug, parentId: null, sortOrder: 0 }];
 
   // A category is read one page at a time (the rest comes from the cached /api/catalog/page); a hand-made collection is small and shown whole.
-  const [products, total] = found.kind === "collection" ? [found.collection.products, found.collection.products.length] : await Promise.all([getCatalogProducts({ categorySlug: slug, limit: CATALOG_PAGE_SIZE }), countCatalogProducts({ categorySlug: slug })]);
+  const [products, total, bands] =
+    found.kind === "collection"
+      ? [found.collection.products, found.collection.products.length, undefined]
+      : await Promise.all([getCatalogProducts({ categorySlug: slug, limit: CATALOG_PAGE_SIZE }), countCatalogProducts({ categorySlug: slug }), getPriceBands({ categorySlug: slug })]);
   // A category that has categories inside it (Shirts -> Linen, Casual, Formal) opens as a run of sections, one per inner category in the owner's order:
   // its picture and words, then a row of its products. An inner category with no products yet is left out.
   const sections: Section[] = found.kind === "category" && found.children.length > 0 ? await buildSections(found.all, found.category.id, 0) : [];
@@ -144,7 +147,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ slu
         </section>
       ))}
       {sections.length > 0 && <h2 className="csec-all-title">All {found.title}</h2>}
-      <ShopGrid products={products.map(toCard)} total={total} scopeCategory={found.kind === "category" ? slug : undefined} />
+      <ShopGrid products={products.map(toCard)} total={total} bands={bands} scopeCategory={found.kind === "category" ? slug : undefined} />
       <StoreFooter />
     </main>
   );

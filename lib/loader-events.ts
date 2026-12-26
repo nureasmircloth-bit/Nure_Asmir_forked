@@ -12,6 +12,15 @@ export function stopLoader(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(LOADER_EVENT, { detail: "stop" }));
 }
 
+/** For a button that opens another page with the router: the spinner ends as soon as the address changes, also when only its ?query does (a second search).
+ * Nothing starts when the address is the one already open, because it would never change. */
+export function startNavigationLoader(target: string): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(target, window.location.href);
+  if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+  window.dispatchEvent(new CustomEvent(LOADER_EVENT, { detail: "navigate" }));
+}
+
 /** fetch() that shows the round spinner while it waits. */
 export async function trackedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   startLoader();

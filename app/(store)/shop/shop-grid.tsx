@@ -1,16 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Price, useCurrency } from "../_components/currency";
 import { trackedFetch } from "@/lib/loader-events";
 import { ProductCard } from "../_components/store-components";
 import { ThemedSelect } from "../_components/themed-select";
 import { countFilters, EMPTY_FILTERS, filtersToParams, hasFilters, parseFilters, type CatalogFilters } from "@/lib/catalog-filters";
 import type { CardProduct } from "@/lib/commerce";
+import { bandsOf, type PriceBands } from "@/lib/price-bands";
 import { FilterPanel, type Facets } from "./filter-panel";
+import { saveGridMemory, scrollBackTo, takeGridMemory } from "./grid-memory";
 
 type Sort = "newest" | "low" | "high";
-type Loaded = { products: CardProduct[]; total: number };
+type Loaded = { products: CardProduct[]; total: number; bands?: PriceBands };
 
 const SORTS: Array<{ value: Sort; label: string }> = [
   { value: "newest", label: "Newest first" },
@@ -32,6 +35,8 @@ export function ShopGrid({
   scopeCategory,
   initialQuery = "",
   newOnly = false,
+  bands: firstBands,
+  help,
 }: {
   products: CardProduct[];
   total?: number;
@@ -40,6 +45,10 @@ export function ShopGrid({
   initialQuery?: string;
   /** The New arrivals page: only products ticked as new arrivals. */
   newOnly?: boolean;
+  /** Which quick price buttons have products here (all of them when not given). */
+  bands?: PriceBands;
+  /** Shown under "nothing found": the categories to look in and the shop's WhatsApp. */
+  help?: { categories: Array<{ slug: string; name: string }>; whatsappUrl: string };
 }) {
   const showTabs = !!categories?.length;
   const { currency, format } = useCurrency();
@@ -49,6 +58,7 @@ export function ShopGrid({
   const [filters, setFilters] = useState<CatalogFilters>(EMPTY_FILTERS);
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [items, setItems] = useState(products);
+  const [bands, setBands] = useState(firstBands);
   const [count, setCount] = useState(total ?? products.length);
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -58,7 +68,7 @@ export function ShopGrid({
   const [facetsLoading, setFacetsLoading] = useState(false);
   const firstPages = useRef(
     new Map<string, Loaded>([
-      [`${scopeCategory ? "all" : "all"}|newest|${initialQuery.trim()}|`, { products, total: total ?? products.length }],
+      [`all|newest|${initialQuery.trim()}|`, { products, total: total ?? products.length, bands: firstBands }],
     ]),
   );
   const facetCache = useRef(new Map<string, Facets>());
@@ -109,6 +119,7 @@ export function ShopGrid({
     if (cached) {
       setItems(cached.products);
       setCount(cached.total);
+      setBands(cached.bands);
       setPage(1);
       setBusy(false);
       return;
@@ -120,6 +131,7 @@ export function ShopGrid({
       firstPages.current.set(key, loaded);
       setItems(loaded.products);
       setCount(loaded.total);
+      setBands(loaded.bands);
       setPage(1);
     } catch {
       if (id === request.current) setFailed(true);
@@ -156,8 +168,36 @@ export function ShopGrid({
     }
   }
 
+  // Back from a product: the same products, filters and place on the page as when it was tapped (before the first paint, so nothing jumps).
+  const restored = useRef<{ slug: string; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const memory = takeGridMemory();
+    if (!memory) return;
+    restored.current = { slug: memory.slug, top: memory.top };
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setItems(memory.items);
+    setCount(memory.count);
+    setPage(memory.page);
+    setCategory(memory.category);
+    setSort(memory.sort);
+    setFilters(memory.filters);
+    setSearchQuery(memory.query);
+    setBands(memory.bands ?? firstBands);
+    // run once on arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => (restored.current ? scrollBackTo(restored.current.slug, restored.current.top) : undefined), []);
+
+  function rememberPlace(event: React.MouseEvent) {
+    const link = (event.target as Element).closest?.('a[href^="/products/"]');
+    if (!link) return;
+    const slug = decodeURIComponent((link.getAttribute("href") ?? "").slice("/products/".length));
+    saveGridMemory({ items, count, page, category, sort, filters, query: searchQuery, bands, slug, top: link.getBoundingClientRect().top });
+  }
+
   // Open from a shared address (?min=…&sizes=…): apply it once.
   useEffect(() => {
+    if (restored.current) return; // already back where the shopper was
     const params = new URLSearchParams(window.location.search);
     const wanted = parseFilters(params);
     const cat = params.get("cat") ?? "all";
@@ -172,6 +212,19 @@ export function ShopGrid({
     // run once on arrival
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The same words searched again from the header after this page's own box had changed them: the server sent this search again, so show it.
+  const served = useRef(products);
+  useEffect(() => {
+    if (served.current === products) return;
+    served.current = products;
+    if (!initialQuery || new URLSearchParams(window.location.search).get("q")?.trim() !== initialQuery) return;
+    firstPages.current.set(keyOf("all", "newest", EMPTY_FILTERS, initialQuery), { products, total: total ?? products.length, bands: firstBands });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void show("all", "newest", EMPTY_FILTERS, initialQuery);
+    // only when the server sends a new list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
 
   // The filter panel's choices (price range, sizes, colours) depend on the category being looked at.
   useEffect(() => {
@@ -213,11 +266,19 @@ export function ShopGrid({
           (p.category && p.category.toLowerCase().includes(lower))
       );
     }
+    // (a hand-made collection has no server pages: the quick price buttons work on the products already here)
+    if (filters.min != null || filters.max != null) result = result.filter((p) => !p.priceOnRequest && !p.comingSoon && p.price >= (filters.min ?? 0) && p.price <= (filters.max ?? Infinity));
     const sorted = [...result];
     if (sort === "low") sorted.sort((a, b) => a.price - b.price);
     if (sort === "high") sorted.sort((a, b) => b.price - a.price);
     return sorted;
-  }, [items, paged, sort, searchQuery]);
+  }, [items, paged, sort, searchQuery, filters.min, filters.max]);
+
+  // A price button with nothing behind it is not offered (waistcoats start at 14,500, so "Under 5k" would always be empty there); the one in use always stays.
+  const offered: PriceBands = (paged ? bands : bandsOf(items.filter((p) => !p.priceOnRequest && !p.comingSoon).map((p) => p.price))) ?? { low: true, mid: true, high: true };
+  const picked = { low: filters.max === 5000 && filters.min == null, mid: filters.min === 5000 && filters.max === 10000, high: filters.min === 10000 && filters.max == null };
+  const showBand = { low: offered.low || picked.low, mid: offered.mid || picked.mid, high: offered.high || picked.high };
+  const showBands = Object.values(showBand).filter(Boolean).length > 1 || Object.values(picked).some(Boolean); // one button that matches everything is no choice
 
   const active = countFilters(filters);
   const removeChip = (next: CatalogFilters) => void show(category, sort, next, searchQuery);
@@ -290,7 +351,7 @@ export function ShopGrid({
             </button>
           )}
         </div>
-        <div className="in-cat-price-pills">
+        {showBands && <div className="in-cat-price-pills">
           <span className="price-pill-label">Price:</span>
           <button
             type="button"
@@ -299,28 +360,34 @@ export function ShopGrid({
           >
             All
           </button>
-          <button
-            type="button"
-            className={`price-pill ${filters.max === 5000 && filters.min == null ? "is-active" : ""}`}
-            onClick={() => changeFilters({ ...filters, min: undefined, max: filters.max === 5000 ? undefined : 5000 })}
-          >
-            {currency === "PKR" ? "Under 5k" : `Under ${format(5000)}`}
-          </button>
-          <button
-            type="button"
-            className={`price-pill ${filters.min === 5000 && filters.max === 10000 ? "is-active" : ""}`}
-            onClick={() => changeFilters({ ...filters, min: filters.min === 5000 && filters.max === 10000 ? undefined : 5000, max: filters.min === 5000 && filters.max === 10000 ? undefined : 10000 })}
-          >
-            {currency === "PKR" ? "5k–10k" : `${format(5000)}–${format(10000)}`}
-          </button>
-          <button
-            type="button"
-            className={`price-pill ${filters.min === 10000 && filters.max == null ? "is-active" : ""}`}
-            onClick={() => changeFilters({ ...filters, min: filters.min === 10000 ? undefined : 10000, max: undefined })}
-          >
-            {currency === "PKR" ? "10k+" : `${format(10000)}+`}
-          </button>
-        </div>
+          {showBand.low && (
+            <button
+              type="button"
+              className={`price-pill ${picked.low ? "is-active" : ""}`}
+              onClick={() => changeFilters({ ...filters, min: undefined, max: picked.low ? undefined : 5000 })}
+            >
+              {currency === "PKR" ? "Under 5k" : `Under ${format(5000)}`}
+            </button>
+          )}
+          {showBand.mid && (
+            <button
+              type="button"
+              className={`price-pill ${picked.mid ? "is-active" : ""}`}
+              onClick={() => changeFilters({ ...filters, min: picked.mid ? undefined : 5000, max: picked.mid ? undefined : 10000 })}
+            >
+              {currency === "PKR" ? "5k–10k" : `${format(5000)}–${format(10000)}`}
+            </button>
+          )}
+          {showBand.high && (
+            <button
+              type="button"
+              className={`price-pill ${picked.high ? "is-active" : ""}`}
+              onClick={() => changeFilters({ ...filters, min: picked.high ? undefined : 10000, max: undefined })}
+            >
+              {currency === "PKR" ? "10k+" : `${format(10000)}+`}
+            </button>
+          )}
+        </div>}
       </div>
 
       {hasFilters(filters) && (
@@ -371,7 +438,7 @@ export function ShopGrid({
             : `${count} ${count === 1 ? "product" : "products"}`
           : `${visible.length} ${visible.length === 1 ? "product" : "products"}`}
       </p>
-      <div className="product-grid shop-grid" style={busy ? { opacity: 0.6, transition: "opacity .15s" } : undefined} aria-busy={busy}>
+      <div className="product-grid shop-grid" onClickCapture={rememberPlace} style={busy ? { opacity: 0.6, transition: "opacity .15s" } : undefined} aria-busy={busy}>
         {visible.map((product, index) => (
           <ProductCard key={product.slug} product={product} priority={index < 4} sizes="(max-width: 700px) 46vw, (max-width: 1100px) 33vw, 25vw" />
         ))}
@@ -390,6 +457,25 @@ export function ShopGrid({
             >
               Clear filters and search
             </button>
+          )}
+          {help && (
+            <>
+              {help.categories.length > 0 && (
+                <nav className="empty-cats" aria-label="Browse by category">
+                  {help.categories.map((item) => (
+                    <Link key={item.slug} href={`/collections/${item.slug}`}>
+                      {item.name}
+                    </Link>
+                  ))}
+                </nav>
+              )}
+              <p>
+                Can&rsquo;t find it?{" "}
+                <a className="empty-wa" href={help.whatsappUrl} target="_blank" rel="noreferrer">
+                  Ask us on WhatsApp
+                </a>
+              </p>
+            </>
           )}
         </div>
       )}

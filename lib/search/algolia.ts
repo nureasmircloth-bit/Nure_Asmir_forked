@@ -1,5 +1,6 @@
 import { algoliasearch } from "algoliasearch";
 import { buildSearchDocs } from "./docs";
+import { OCCASIONS, SPELLINGS } from "./terms";
 import type { SearchDoc } from "./types";
 import { counted } from "@/lib/usage";
 
@@ -39,19 +40,20 @@ export async function configureIndex(): Promise<void> {
       minWordSizefor2Typos: 6,
       removeStopWords: false,
       ignorePlurals: true,
-      // Kameez / kurta / shalwar are spelled many ways in Pakistan — make the common ones equivalent.
     },
   });
   await client.saveSynonyms({
     indexName: indexName(),
     replaceExistingSynonyms: true,
     synonymHit: [
-      { objectID: "kameez-shalwar", type: "synonym", synonyms: ["shalwar kameez", "shalwar qameez", "salwar kameez", "kameez shalwar", "kameez", "qameez"] },
-      { objectID: "kurta", type: "synonym", synonyms: ["kurta", "kurtah", "kameez"] },
-      { objectID: "waistcoat", type: "synonym", synonyms: ["waistcoat", "waist coat", "vest", "gilet"] },
-      { objectID: "tee", type: "synonym", synonyms: ["tee", "t-shirt", "tshirt", "t shirt"] },
-      { objectID: "pants", type: "synonym", synonyms: ["pants", "trousers", "pant", "cargo"] },
-      { objectID: "wallet", type: "synonym", synonyms: ["wallet", "bifold", "card holder", "cardholder", "purse"] },
+      { objectID: "kameez-shalwar", type: "synonym", synonyms: ["shalwar kameez", "shalwar qameez", "salwar kameez", "kameez shalwar"] },
+      { objectID: "two-words", type: "synonym", synonyms: ["waistcoat", "waist coat"] },
+      { objectID: "tee-two-words", type: "synonym", synonyms: ["tee", "t shirt"] },
+      { objectID: "card-holder", type: "synonym", synonyms: ["wallet", "card holder"] },
+      // Kameez / waistcoat / shalwar are spelled many ways in Pakistan: the same list the built-in search uses.
+      ...SPELLINGS.map((words) => ({ objectID: `spelling-${words[0]}`, type: "synonym" as const, synonyms: words })),
+      // "wedding" also shows sherwanis, but "sherwani" does not show everything that mentions a wedding.
+      ...Object.entries(OCCASIONS).map(([input, product]) => ({ objectID: `occasion-${input}`, type: "oneWaySynonym" as const, input, synonyms: [product] })),
     ],
   });
 }
