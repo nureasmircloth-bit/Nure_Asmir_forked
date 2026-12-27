@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cancelTcsParcel, fetchTcsLabel, forgetTcsLoginForTests, isTcsConfigured, testTcsConnection } from "../../lib/tcs";
+import { cancelTcsParcel, cleanCnic, fetchTcsLabel, forgetTcsLoginForTests, isTcsConfigured, testTcsConnection } from "../../lib/tcs";
 
 const KEYS = ["TCS_USERNAME", "TCS_PASSWORD", "TCS_ACCESS_TOKEN", "TCS_ACCOUNT_NO", "TCS_COST_CENTER_CODE", "TCS_BASE_URL", "TCS_ENV"] as const;
 
@@ -71,5 +71,17 @@ test.describe("TCS: the package's bearer token and the login's token", () => {
       globalThis.fetch = realFetch;
       forgetTcsLoginForTests();
     }
+  });
+});
+
+test.describe("TCS: the customer's CNIC", () => {
+  test("dashes and spaces are removed; only 13 digits count", () => {
+    expect(cleanCnic("35202-1234567-1")).toBe("3520212345671");
+    expect(cleanCnic(" 35202 1234567 1 ")).toBe("3520212345671");
+    expect(cleanCnic("3520212345671")).toBe("3520212345671");
+    expect(cleanCnic("35202-1234567")).toBeNull();
+    expect(cleanCnic("352021234567123")).toBeNull();
+    expect(cleanCnic("")).toBeNull();
+    expect(cleanCnic(null)).toBeNull();
   });
 });

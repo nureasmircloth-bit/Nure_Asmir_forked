@@ -15,6 +15,7 @@ const bodySchema = z.discriminatedUnion("action", [
     weightKg: z.coerce.number().min(0.5).max(100).optional(),
     fragile: z.boolean().optional(),
     remarks: z.string().max(400).optional(),
+    cnic: z.string().max(25).optional(),
   }),
   z.object({ action: z.literal("manual"), trackingNumber: z.string().min(3).max(40), courierName: z.string().max(40).optional() }),
   z.object({ action: z.literal("sync") }),

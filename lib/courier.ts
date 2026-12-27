@@ -14,6 +14,7 @@ import { notifyAdmins } from "@/lib/push/notify";
 import {
   TcsError,
   bookTcsParcel,
+  cleanCnic,
   cancelTcsParcel,
   isRetryableTcsError,
   isTcsConfigured,
@@ -47,6 +48,8 @@ export type BookOverrides = {
   weightKg?: number;
   fragile?: boolean;
   remarks?: string;
+  /** The customer's CNIC, for the parcels TCS asks it for. */
+  cnic?: string;
 };
 
 export type BookResult =
@@ -109,6 +112,8 @@ export async function bookOrderWithTcs(orderId: string, actorEmail: string, over
   if (cityName.length < 3) return fail("invalid", "Please enter the customer's city.");
   const address = (overrides.address || order.address).trim();
   if (address.length < 3) return fail("invalid", "Please enter the customer's address.");
+  const cnic = overrides.cnic?.trim() ? cleanCnic(overrides.cnic) : null;
+  if (overrides.cnic?.trim() && !cnic) return fail("invalid", "The CNIC must be 13 digits (dashes and spaces are fine).");
 
   const lines = await db.select().from(orderItems).where(eq(orderItems.orderId, orderId));
   const pieces = overrides.pieces ?? (lines.reduce((sum, line) => sum + line.quantity, 0) || 1);
@@ -129,7 +134,7 @@ export async function bookOrderWithTcs(orderId: string, actorEmail: string, over
     ({ consignmentNo: trackingNumber } = await bookTcsParcel({
       shipper: await getShipper(),
       referenceNo: order.orderNumber,
-      consignee: { name: order.customerName, phone, email: order.customerEmail, address, cityName, landmark: order.deliveryNotes },
+      consignee: { name: order.customerName, phone, email: order.customerEmail, address, cityName, landmark: order.deliveryNotes, cnic },
       codAmount,
       pieces,
       weightKg: overrides.weightKg ?? defaultWeightKg(pieces),
