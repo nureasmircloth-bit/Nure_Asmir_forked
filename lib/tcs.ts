@@ -10,8 +10,16 @@ import { trackedFetch } from "@/lib/usage";
 //
 // TCS gives a merchant a sandbox first (devconnect) and enables production (ociconnect) after UAT; set
 // TCS_ENV=production only after that. TCS_BASE_URL overrides both (used by the e2e mock server).
+//
+// Two ways to be let in: the account's username + password (the shop logs in and gets a fresh token itself), or – when TCS has handed over a
+// ready-made, long-lived access token in the API package – TCS_ACCESS_TOKEN, which is then used as it is (no login).
 
 const TIMEOUT_MS = 20_000;
+
+/** The ready-made access token from the TCS package, if one was added (stray spaces and line breaks from pasting are ignored). */
+function fixedToken(): string | null {
+  return process.env.TCS_ACCESS_TOKEN?.trim() || null;
+}
 
 export function tcsBaseUrl(): string {
   if (process.env.TCS_BASE_URL) return process.env.TCS_BASE_URL.replace(/\/$/, "");
@@ -21,7 +29,8 @@ export function tcsBaseUrl(): string {
 /** Reports whether all required TCS credentials are set, always returning false for practice requests. */
 export function isTcsConfigured(): boolean {
   if (isPracticeRequest()) return false; // the practice shop never talks to TCS
-  return Boolean(process.env.TCS_USERNAME && process.env.TCS_PASSWORD && process.env.TCS_ACCOUNT_NO && process.env.TCS_COST_CENTER_CODE);
+  const signIn = Boolean(fixedToken() || (process.env.TCS_USERNAME?.trim() && process.env.TCS_PASSWORD));
+  return Boolean(signIn && process.env.TCS_ACCOUNT_NO && process.env.TCS_COST_CENTER_CODE);
 }
 
 export class TcsError extends Error {
@@ -62,7 +71,7 @@ let tokenCache: { token: string; expiresAt: number } | null = null;
 let tokenInFlight: Promise<string> | null = null;
 
 async function login(): Promise<string> {
-  const username = process.env.TCS_USERNAME;
+  const username = process.env.TCS_USERNAME?.trim();
   const password = process.env.TCS_PASSWORD;
   if (!username || !password) throw new TcsError("TCS is not configured (TCS_USERNAME / TCS_PASSWORD are not set).");
   const query = new URLSearchParams({ username, password });
@@ -78,6 +87,8 @@ async function login(): Promise<string> {
 }
 
 async function accessToken(forceRefresh = false): Promise<string> {
+  const fixed = fixedToken();
+  if (fixed) return fixed; // the package's own token: nothing to log in for, and nothing to refresh
   if (!forceRefresh && tokenCache && tokenCache.expiresAt > Date.now()) return tokenCache.token;
   tokenInFlight ??= login().finally(() => {
     tokenInFlight = null;
@@ -320,7 +331,12 @@ export async function fetchTcsLabel(consignmentNo: string): Promise<Response> {
 export async function testTcsConnection(): Promise<{ ok: true; environment: string } | { ok: false; error: string }> {
   if (!isTcsConfigured()) return { ok: false, error: "The TCS username, password, account number or cost-centre code has not been added to the website yet." };
   try {
-    await accessToken(true);
+    if (fixedToken()) {
+      // There is no login to try: ask for something harmless (the list of countries) and see whether TCS accepts the token.
+      const response = await authed("/ecom/api/setup/countrylist", { method: "GET" });
+      if (response.status === 401 || response.status === 403) return { ok: false, error: "TCS refused the access token." };
+      if (!response.ok) return { ok: false, error: `TCS answered HTTP ${response.status}.` };
+    } else await accessToken(true);
     return { ok: true, environment: process.env.TCS_ENV === "production" ? "live" : "test" };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Could not reach TCS." };
