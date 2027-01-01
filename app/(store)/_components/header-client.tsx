@@ -244,7 +244,7 @@ export function HeaderClient({
 
       <aside className={`drawer ${menuOpen ? "is-open" : ""}`} inert={!menuOpen ? true : undefined} role="dialog" aria-modal="true" aria-label="Menu">
         <div className="drawer-top">
-          <span className="drawer-title">Explore</span>
+          <h2 className="drawer-title">Explore</h2>
           <button
             type="button"
             className="icon-btn drawer-close-btn"

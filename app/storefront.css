@@ -49,7 +49,7 @@
 .drawer-group { border-bottom: 1px solid rgba(0,0,0,0.05); margin-bottom: 2px; }
 .drawer-cat-row { display: flex; align-items: center; justify-content: space-between; border-radius: 8px; transition: background .15s ease; }
 .drawer-cat-row:hover { background: rgba(0,0,0,0.03); }
-.drawer-cat-link { flex: 1; padding: 14px 12px; display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--ink); text-decoration: none; }
+.drawer-cat-link { flex: 1; padding: 14px 12px; display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--ink); text-decoration: none; font-family: var(--display); font-size: 22px; font-weight: 500; letter-spacing: .03em; text-transform: none; color: var(--ink, #111); }
 .drawer-expand-btn { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; transition: transform .25s cubic-bezier(0.16, 1, 0.3, 1), color .15s; }
 .drawer-expand-btn:hover { color: var(--ink); background: rgba(0,0,0,0.04); }
 /* only this category's own arrow turns: an open parent must not make the closed categories inside it look open */
@@ -756,6 +756,8 @@ p, .pcard-title { text-wrap: pretty; }
 .drawer-sub-link { font-size: 12px; }
 .drawer-sub-link.is-all { font-size: 10.5px; }
 .drawer-title { font-size: 10px; }
+/* The menu's "Explore" is a heading, not a button: it must not look tappable (no link colour, no pointer, not selectable). */
+.drawer-title { margin: 0; cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; pointer-events: none; text-decoration: none; }
 .drawer-foot { gap: 10px; font-size: 11.5px; }
 .product-buy h1 { font: 400 clamp(22px, 1.9vw, 27px)/1.25 var(--display); letter-spacing: .01em; text-transform: none; }
 .product-price { font-size: 17px; font-weight: 300; letter-spacing: .03em; }
