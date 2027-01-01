@@ -190,7 +190,7 @@ export type BookDefaults = { phone: string; city: string; address: string; cod: 
 
 export function BookTcsButton({ orderId, defaults, connected }: { orderId: string; defaults: BookDefaults; connected: boolean }) {
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ phone: defaults.phone, city: defaults.city, address: defaults.address, cod: String(defaults.cod), pieces: String(defaults.pieces), weight: String(defaults.weight), fragile: false, remarks: "" });
+  const [form, setForm] = useState({ phone: defaults.phone, city: defaults.city, address: defaults.address, cod: String(defaults.cod), pieces: String(defaults.pieces), weight: String(defaults.weight), fragile: false, remarks: "", cnic: "" });
   const { submit, pending, error } = useSubmit(`/api/admin/orders/${orderId}/courier`, "POST", "Booked with TCS. The tracking number is saved on this order.", () => setOpen(false));
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => setForm((current) => ({ ...current, [key]: event.target.value }));
   return (
@@ -215,6 +215,7 @@ export function BookTcsButton({ orderId, defaults, connected }: { orderId: strin
                 weightKg: Number(form.weight || 0.5),
                 fragile: form.fragile,
                 remarks: form.remarks || undefined,
+                cnic: form.cnic.trim() || undefined,
               });
             }}
           >
@@ -255,6 +256,12 @@ export function BookTcsButton({ orderId, defaults, connected }: { orderId: strin
                 <input type="checkbox" checked={form.fragile} onChange={(event) => setForm((c) => ({ ...c, fragile: event.target.checked }))} />
                 <span>Fragile — handle with care</span>
               </label>
+              <div className="a-field">
+                <label htmlFor="bk-cnic">
+                  Customer CNIC (only if TCS asks) <Hint text="TCS can refuse a parcel with 'consignee CNIC is required'. Then ask the customer for their 13-digit CNIC and type it here. Dashes are fine. It is only sent to TCS and is not saved on the order." />
+                </label>
+                <input id="bk-cnic" value={form.cnic} onChange={set("cnic")} inputMode="numeric" placeholder="35202-1234567-1" maxLength={25} />
+              </div>
               <div className="a-field wide">
                 <label htmlFor="bk-remarks">Note for TCS (optional)</label>
                 <input id="bk-remarks" value={form.remarks} onChange={set("remarks")} maxLength={400} />

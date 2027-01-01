@@ -128,6 +128,12 @@ export function toPkMobile(rawPhone: string): string | null {
   return toLocalMobile(rawPhone);
 }
 
+/** A CNIC as TCS wants it: 13 digits, no dashes or spaces. Anything else is not a CNIC (null). */
+export function cleanCnic(raw: string | null | undefined): string | null {
+  const digits = (raw ?? "").replace(/\D/g, "");
+  return digits.length === 13 ? digits : null;
+}
+
 const clip = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
 
 /** TCS name fields need at least 3 characters; a one-word name goes in firstname with a neutral middlename. */
@@ -182,7 +188,7 @@ export type TcsShipper = { name: string; address: string; cityName: string; city
 export type TcsBookingInput = {
   shipper: TcsShipper;
   referenceNo: string;
-  consignee: { name: string; phone: string; email?: string | null; address: string; cityName: string; landmark?: string | null };
+  consignee: { name: string; phone: string; email?: string | null; address: string; cityName: string; landmark?: string | null; cnic?: string | null };
   codAmount: number;
   pieces: number;
   weightKg: number;
@@ -224,6 +230,7 @@ export async function bookTcsParcel(input: TcsBookingInput): Promise<{ consignme
       email: consignee.email ?? "",
       landmark: clip(consignee.landmark ?? "", 200),
       mobile: consignee.phone,
+      consigneecnic: cleanCnic(consignee.cnic) ?? "",
     },
     vendorinfo: {
       name: clip(shipper.name || "Nure Asmir", 50),
